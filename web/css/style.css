@@ -396,6 +396,63 @@ label,
 	color: var(--text-subtle);
 }
 
+/* ---------- Postcode box ---------- */
+
+/* The input and its button share a row and a height; on a narrow panel the
+   button keeps its label rather than shrinking to an icon, since 'Find' is
+   what makes it obvious the box does anything at all. */
+.postcode-row { display: flex; gap: 8px; }
+
+.postcode-row input {
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 9px 11px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--r-sm);
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+	font-size: 14px;
+	text-transform: uppercase;
+}
+
+.postcode-row input::placeholder { color: var(--text-subtle); text-transform: none; }
+.postcode-row input:hover { border-color: var(--text-subtle); }
+
+.postcode-row input:focus-visible {
+	outline: 3px solid var(--focus-ring);
+	outline-offset: 0;
+	border-color: var(--accent-bright);
+}
+
+.postcode-row button {
+	flex: 0 0 auto;
+	padding: 9px 15px;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: var(--accent);
+	color: var(--on-accent);
+	font: inherit;
+	font-size: 13.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.postcode-row button:hover { background: var(--accent-bright); }
+.postcode-row button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Empty until there is something to say, so it takes no room on a page nobody
+   has typed into yet. */
+.postcode-note {
+	margin: 7px 0 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--text-muted);
+}
+
+.postcode-note:empty { display: none; }
+
 /* ---------- Segmented toggle ---------- */
 
 .segmented {
@@ -735,6 +792,45 @@ select:focus-visible {
 	.map-gesture-hint { transition: none; }
 }
 
+/* The way through to the street level map, sat on the map it is an answer to.
+   Bottom right, which is the one corner the zoom controls, the prompt and the
+   legend all leave alone. */
+.map-link {
+	position: absolute;
+	right: 14px;
+	bottom: 14px;
+	z-index: 5;
+	padding: 7px 13px;
+	background: color-mix(in srgb, var(--surface) 92%, transparent);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	box-shadow: var(--shadow-md);
+	color: var(--accent-bright);
+	font-size: 12.5px;
+	font-weight: 600;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.map-link::after { content: " \2192"; }
+
+/* The same button pointing the other way, on the detail map. The space is a
+   non-breaking one: a plain space at the start of an inline box is collapsed
+   away, so the arrow ends up against the B. */
+.map-link.is-back::after { content: none; }
+.map-link.is-back::before { content: "\2190\00a0"; }
+.map-link:hover { color: var(--text); border-color: var(--border-strong); }
+.map-link:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+/* The legend has the other end of the same line, so on a phone this gives up
+   the word it can most afford to lose. The ramp gives up a few pixels too -
+   see below, where it is narrow enough for the rule to land. */
+@media (max-width: 560px) {
+	.map-link-word { display: none; }
+}
+
 .legend {
 	position: absolute;
 	left: 14px;
@@ -782,6 +878,13 @@ select:focus-visible {
 
 .legend-label { font-weight: 500; color: var(--text); }
 
+/* Room for the link in the opposite corner: at about 390px wide the two would
+   otherwise meet. Has to sit after the rule above rather than with the rest of
+   the phone overrides, which come earlier in the file and so lose to it. */
+@media (max-width: 560px) {
+	.legend-ramp { width: 84px; }
+}
+
 .legend-nodata { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-subtle); }
 
 .legend-swatch {
@@ -790,6 +893,30 @@ select:focus-visible {
 	background: var(--map-nodata);
 	border: 1px solid var(--border);
 }
+
+/* Attribution for the basemap tiles on /map/, which the licences require
+   wherever they are shown. Top left: the zoom controls have the opposite
+   corner and the legend has the one below, and at phone width the legend and
+   this would otherwise sit on top of each other. */
+.map-credit {
+	position: absolute;
+	left: 10px;
+	top: 10px;
+	z-index: 5;
+	margin: 0;
+	padding: 4px 8px;
+	max-width: calc(100% - 60px);
+	background: color-mix(in srgb, var(--surface) 88%, transparent);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+	border: 1px solid var(--border);
+	border-radius: var(--r-sm);
+	font-size: 10.5px;
+	color: var(--text-subtle);
+}
+
+.map-credit a { color: inherit; text-decoration: underline; }
+.map-credit a:hover { color: var(--text); }
 
 .map-tooltip {
 	position: absolute;
@@ -946,6 +1073,104 @@ select:focus-visible {
 .u-legend { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
 .u-legend .u-marker { border-radius: 2px; }
 .u-select { background: var(--focus-ring); }
+
+/* ---------- Full chart page ---------- */
+
+/* The chart at /chart/, where the plot is the page rather than a panel on it.
+   Everything here is about giving it the height: the controls sit in one row
+   above it and the chart takes what is left of the viewport. */
+.chart-page {
+	padding: 16px 20px 28px;
+	max-width: 1680px;
+	margin: 0 auto;
+}
+
+.chart-panel { position: relative; }
+
+.chart-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 14px;
+	margin-bottom: 14px;
+}
+
+.chart-controls .field { margin-bottom: 0; flex: 1 1 220px; min-width: 0; }
+.chart-controls .field:first-child { flex: 2 1 320px; }
+
+.chart-actions { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+
+#reset-zoom {
+	padding: 9px 14px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--r-sm);
+	background: var(--surface);
+	color: var(--text-muted);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: border-color 0.12s ease, color 0.12s ease;
+}
+
+#reset-zoom:hover { color: var(--text); border-color: var(--text-subtle); }
+#reset-zoom:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+.chart-back {
+	color: var(--accent-bright);
+	font-size: 13px;
+	font-weight: 550;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.chart-back::before { content: "\2190\00a0"; }
+.chart-back:hover { text-decoration: underline; }
+
+.chart-hint {
+	margin: 0 0 10px;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--text-muted);
+}
+
+.chart-hint b { color: var(--text); font-weight: 600; }
+
+/* An explicit height, not a minimum: js/chart.js reads it back to size the
+   plot, and a height that came from the plot itself would chase its own tail. */
+.chart-panel #chart {
+	height: clamp(340px, calc(100vh - 330px), 900px);
+	min-height: 0;
+}
+
+.chart-status {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 40%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	color: var(--text-muted);
+	font-size: 13px;
+	pointer-events: none;
+}
+
+.chart-status[hidden] { display: none; }
+
+/* The way through to the chart, under the one on the map pages */
+.chart-link { margin: 0 0 14px; text-align: center; }
+
+.chart-link a {
+	color: var(--accent-bright);
+	font-size: 13px;
+	font-weight: 550;
+	text-decoration: none;
+}
+
+.chart-link a::after { content: " \2192"; }
+.chart-link a:hover { text-decoration: underline; }
 
 /* ---------- Masthead ---------- */
 

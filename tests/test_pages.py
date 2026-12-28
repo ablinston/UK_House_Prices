@@ -43,7 +43,7 @@ PRICE_TOLERANCE = 1.0
 # slug. The checks that are about an area's own page run on 'area_pages'; the
 # ones about any page at all - a title, a canonical, the licence - run on
 # 'pages' and take the rankings in with everything else.
-RANKINGS = {'cheapest', 'most-expensive', 'rising-fastest', 'falling-most'}
+RANKINGS = {'cheapest', 'most-expensive', 'rising-fastest', 'falling-most', 'furthest-below-peak'}
 RANK_WINDOW = 60          # months, as in step 08
 MAPS = PAGES / 'maps'
 
@@ -723,10 +723,12 @@ def test_the_ranking_tops_are_the_extremes_in_the_data(ranking_pages, meta, pric
         return row.group(1), row.group(2)
 
     names = [a['n'] for a in meta['areas'][:lads]]
+    below = _below_peak(real)
     expected = {'cheapest': names[int(np.nanargmin(latest))],
                 'most-expensive': names[int(np.nanargmax(latest))],
                 'rising-fastest': names[int(np.nanargmax(five))],
-                'falling-most': names[int(np.nanargmin(five))]}
+                'falling-most': names[int(np.nanargmin(five))],
+                'furthest-below-peak': names[int(np.nanargmin(below))]}
 
     wrong = []
     for slug, html in ranking_pages.items():
@@ -826,6 +828,20 @@ def _rank_tables(html, t):
     return out
 
 
+def _below_peak(real):
+    """How far each area is below its own highest month, in per cent.
+
+    The fifth ranking is the only one measured against a month that differs
+    from area to area, so there is no single window to recompute it over -
+    each row's own maximum is the thing being checked.
+    """
+    valid = np.isfinite(real)
+    peaks = np.where(valid.any(axis = 1),
+                     np.nanmax(np.where(valid, real, -np.inf), axis = 1),
+                     np.nan)
+    return (real[:, -1] / peaks - 1) * 100
+
+
 def test_every_ranking_figure_agrees_with_the_data(ranking_pages, meta, prices):
     """The whole table, recomputed - not just who is first.
 
@@ -839,10 +855,13 @@ def test_every_ranking_figure_agrees_with_the_data(ranking_pages, meta, prices):
     for slug, html in ranking_pages.items():
         for t in range(len(meta['types'])):
             nominal, real = _series(meta, prices, t)
-            columns = ([nominal[:, -1], _pct_change(real, 60), _pct_change(real, 120)]
-                       if slug in ('cheapest', 'most-expensive') else
-                       [_pct_change(real, 60), _pct_change(nominal, 60),
-                        _pct_change(real, 12), _pct_change(real, 120)])
+            if slug in ('cheapest', 'most-expensive'):
+                columns = [nominal[:, -1], _pct_change(real, 60), _pct_change(real, 120)]
+            elif slug == 'furthest-below-peak':
+                columns = [_below_peak(real), nominal[:, -1]]
+            else:
+                columns = [_pct_change(real, 60), _pct_change(nominal, 60),
+                           _pct_change(real, 12), _pct_change(real, 120)]
             for heading, rows in _rank_tables(html, t):
                 for rank, code, values in rows:
                     area = codes[code]
@@ -851,7 +870,9 @@ def test_every_ranking_figure_agrees_with_the_data(ranking_pages, meta, prices):
                         if not np.isfinite(expected) and not np.isfinite(shown):
                             continue
                         checked += 1
-                        tolerance = PRICE_TOLERANCE if (k == 0 and slug in ('cheapest', 'most-expensive')) else PCT_TOLERANCE
+                        money_column = ((k == 0 and slug in ('cheapest', 'most-expensive'))
+                                        or (k == 1 and slug == 'furthest-below-peak'))
+                        tolerance = PRICE_TOLERANCE if money_column else PCT_TOLERANCE
                         if not np.isfinite(expected) or abs(shown - expected) > tolerance:
                             wrong.append((slug, t, heading, code, k, shown, round(float(expected), 2)))
     assert checked > 1000, f'only {checked} ranking figures could be matched to the data'
@@ -955,7 +976,8 @@ def test_the_map_legend_ends_are_the_ramp_bounds(ranking_pages, meta, prices):
                 expected = (finite[trim], finite[-1 - trim])
                 tolerance = PRICE_TOLERANCE
             else:
-                five = _pct_change(real, 60)
+                five = (_below_peak(real) if slug == 'furthest-below-peak'
+                        else _pct_change(real, 60))
                 magnitudes = np.sort(np.abs(five[np.isfinite(five)]))[::-1]
                 bound = max(magnitudes[min(9, len(magnitudes) - 1)], 0.1)
                 expected = (-bound, bound)
@@ -995,7 +1017,8 @@ def test_the_map_colours_agree_with_the_values(ranking_pages, meta, prices):
                 lo, hi = finite[trim], finite[-1 - trim]
                 normalised = SEQ_FLOOR + (1 - SEQ_FLOOR) * np.clip((values - lo) / (hi - lo), 0, 1)
             else:
-                values = _pct_change(real, 60)
+                values = (_below_peak(real) if slug == 'furthest-below-peak'
+                          else _pct_change(real, 60))
                 magnitudes = np.sort(np.abs(values[np.isfinite(values)]))[::-1]
                 bound = max(magnitudes[min(9, len(magnitudes) - 1)], 0.1)
                 normalised = np.clip(values / bound, -1, 1)
@@ -1026,3 +1049,157 @@ def test_the_ranking_titles_carry_the_year_of_the_data(ranking_pages, meta):
         if year not in title or not h1.endswith(year):
             stale.append((slug, title, h1))
     assert not stale, f'ranking pages not carrying the data year {year}: {stale}'
+
+
+####################
+# The detail map at /map/
+#
+# Typed by hand like index.html rather than written by step 08, so nothing in
+# the pipeline would notice it breaking. It reads the same web/data as the map
+# on the homepage and shares two of the three modules with it, which is the
+# whole reason these are here: a refresh or a tidy-up aimed at the homepage
+# reaches this page too, and only this page is one directory down.
+
+WEB = ROOT / 'web'
+DETAIL_MAP = WEB / 'map' / 'index.html'
+JS = WEB / 'js'
+
+
+@pytest.fixture(scope = 'session')
+def detail_map():
+    assert DETAIL_MAP.exists(), 'web/map/index.html is missing, but /map/ is in the sitemap'
+    return _read(DETAIL_MAP)
+
+
+def test_the_detail_map_is_well_formed(detail_map):
+    """The head the generated pages get by construction, on the page that does not.
+
+    Step 08 writes the other 43 heads from one template and cannot lose a
+    canonical from them. This one is typed, so the h1, the description and the
+    canonical are each a single edit away, and losing any of them costs the
+    page its place in a result without breaking anything a visitor would see.
+    """
+    assert len(re.findall(r'<h1[ >]', detail_map)) == 1, 'not exactly one h1'
+
+    title = re.search(r'<title>(.*?)</title>', detail_map, re.S)
+    description = re.search(r'<meta name="description" content="(.*?)">', detail_map, re.S)
+    assert title, 'no title'
+    assert description, 'no description'
+    assert len(title.group(1)) <= MAX_TITLE, f'title is {len(title.group(1))} characters'
+    assert len(' '.join(description.group(1).split())) <= MAX_DESCRIPTION, (
+        f'description is {len(description.group(1))} characters')
+
+    canonical = re.search(r'<link rel="canonical" href="([^"]+)">', detail_map)
+    assert canonical and canonical.group(1) == f'{SITE}/map/', (
+        f'canonical is {canonical.group(1) if canonical else None}, not {SITE}/map/')
+
+
+def test_the_detail_map_points_only_at_things_that_exist(detail_map):
+    """Every local path on it is written from the root, and has to be.
+
+    That is the one thing moving a copy of the map into /map/ changed:
+    index.html can say 'css/style.css' and get away with it, this page cannot.
+    A path that loses its leading slash resolves under /map/, 404s, and takes
+    the stylesheet or the renderer down with it.
+    """
+    missing = []
+    for path in sorted(set(re.findall(r'(?:href|src)="(/[^"]*)"', detail_map))):
+        target = WEB / path.strip('/')
+        if path.endswith('/'):
+            target = target / 'index.html'
+        if not target.exists():
+            missing.append(path)
+    assert not missing, f'paths with nothing behind them: {missing}'
+
+    relative = re.findall(r'(?:href|src)="(?!https?:|/|#|mailto:)([^"]+)"', detail_map)
+    assert not relative, f'local paths not written from the root: {relative}'
+
+
+def test_the_detail_map_and_its_script_agree_on_every_id(detail_map):
+    """getElementById on an id that is not there returns null, and the page
+    dies on the first property set after it - a blank map and one line in a
+    console nobody has open. The other direction is softer but worth the same
+    check: an id nothing refers to is usually half of a finished rename.
+    """
+    script = _read(JS / 'full-map.js')
+    present = set(re.findall(r'\bid="([^"]+)"', detail_map))
+    wanted = set(re.findall(r"getElementById\('([^']+)'\)", script))
+
+    assert wanted, 'full-map.js reads no ids at all - has it been rewritten?'
+    assert not wanted - present, (
+        f'ids the script reads and the page has not: {sorted(wanted - present)}')
+
+    # The rest are addressed by the markup instead - a label, an aria
+    # reference, or a link to the fragment
+    referenced = wanted.union(
+        re.findall(r'(?:for|aria-labelledby|aria-controls|aria-describedby)="([^"]+)"', detail_map),
+        re.findall(r'href="#([^"]+)"', detail_map))
+    assert not present - referenced, f'ids nothing refers to: {sorted(present - referenced)}'
+
+    # The same contract through querySelector, which breaks the same way
+    for name in re.findall(r"querySelector(?:All)?\('\.([a-z-]+)'\)", script):
+        assert re.search(rf'class="[^"]*\b{name}\b', detail_map), f'nothing carries .{name}'
+    for attribute in re.findall(r"querySelector(?:All)?\('\w+\[([^\]]+)\]'\)", script):
+        assert attribute in detail_map, f'nothing carries [{attribute}]'
+
+
+def test_the_detail_map_preloads_data_the_export_still_has(detail_map, meta):
+    """The page starts its three largest downloads in the markup, by name.
+
+    prices-N.bin is the one that can move: the N is a position in meta.types,
+    so a type dropped from the export leaves a preload that 404s and a page
+    that recovers by fetching the right file late instead - slower than having
+    never preloaded at all, and silent either way.
+    """
+    hrefs = re.findall(r'<link rel="preload" href="(/data/[^"]+)"', detail_map)
+    assert hrefs, 'the page preloads none of the data it waits on'
+
+    missing = [href for href in hrefs if not (WEB / href.strip('/')).exists()]
+    assert not missing, f'preloaded data files that are not on disk: {missing}'
+
+    unknown = []
+    for href in hrefs:
+        matched = re.fullmatch(r'/data/prices-(\d+)\.bin', href)
+        if matched and int(matched.group(1)) >= len(meta['types']):
+            unknown.append(href)
+    assert not unknown, f'preloads naming a housing type the export does not have: {unknown}'
+
+
+def test_the_detail_map_credits_the_basemap(detail_map):
+    """The tile licence wants the attribution wherever the tiles are shown, and
+    this is the only page that shows them. It is also the only part of the map
+    with no symptom when it goes: the tiles keep arriving perfectly well
+    without it. The preconnect is checked against the same constant the
+    renderer fetches from, so swapping provider cannot leave it pointing at
+    the old one.
+    """
+    for named in ('Esri', 'OpenStreetMap'):
+        assert named in detail_map, f'the basemap credit does not name {named}'
+
+    host = re.search(r"const TILE_URL = 'https://([^/']+)", _read(JS / 'map-canvas.js'))
+    assert host, 'map-canvas.js has no TILE_URL to check the preconnect against'
+    assert f'rel="preconnect" href="https://{host.group(1)}"' in detail_map, (
+        f'the page does not preconnect to {host.group(1)}, where the tiles come from')
+
+
+def test_the_sitemap_and_the_homepage_carry_the_detail_map(sitemap_urls):
+    """Listed so it is crawled, linked so the crawl counts for something - the
+    same pair the area pages needed. Step 08 writes the sitemap half and the
+    homepage half is typed, so the two can go wrong on their own.
+    """
+    assert f'{SITE}/map/' in sitemap_urls, '/map/ is not in the sitemap'
+    assert 'href="/map/"' in HOMEPAGE.read_text(encoding = 'utf-8'), (
+        'index.html has no static link to /map/')
+
+
+def test_the_shared_modules_read_their_data_from_the_root():
+    """data.js and map-canvas.js are shared with a page one directory up.
+
+    Which is why every data path in them starts with a slash. A relative one
+    works perfectly on the homepage and resolves to /map/data/... here, so the
+    detail map alone comes up blank - and nothing on the homepage, where the
+    edit would have been made and tried out, would show it.
+    """
+    for name in ('data.js', 'map-canvas.js', 'full-map.js', 'postcode.js'):
+        relative = re.findall(r"fetch\([`'](?!/)([^`']*data/[^`']+)", _read(JS / name))
+        assert not relative, f'{name} fetches {relative} relative to the page'

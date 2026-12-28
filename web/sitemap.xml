@@ -6,6 +6,11 @@
     <changefreq>monthly</changefreq>
   </url>
   <url>
+    <loc>https://realhouseprices.uk/map/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
     <loc>https://realhouseprices.uk/house-prices/</loc>
     <lastmod>2026-12-16</lastmod>
     <changefreq>monthly</changefreq>
@@ -27,6 +32,11 @@
   </url>
   <url>
     <loc>https://realhouseprices.uk/house-prices/falling-most/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://realhouseprices.uk/house-prices/furthest-below-peak/</loc>
     <lastmod>2026-12-16</lastmod>
     <changefreq>monthly</changefreq>
   </url>

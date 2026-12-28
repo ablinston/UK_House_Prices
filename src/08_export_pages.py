@@ -983,6 +983,19 @@ RANKINGS = [
      'description': ('The UK areas where house prices have fallen most over five '
                      'years once inflation is counted: a map and every local '
                      'authority ranked, to {month}.')},
+
+    # The one ranking here that is not a window anybody else publishes. Every
+    # area has a month when its real prices were at their highest, and for most
+    # of the country that month is not 2007 and not last year - it is their own.
+    # real_peak() has computed it per area since the area pages were written;
+    # this is the list of all of them, which is the thing that answers 'when did
+    # house prices peak' and 'are houses cheaper than in 2007' in one page.
+    {'slug': 'furthest-below-peak', 'section': 'Furthest below their peak in {name}', 'list': 'The 25 furthest below their peak', 'metric': 'peak', 'reverse': False,
+     'title': 'UK Areas Furthest Below Their House Price Peak, {year}',
+     'h1': 'Where house prices are furthest below their peak',
+     'description': ('Every UK local authority ranked by how far its average house '
+                     'price is below its own real-terms peak, and when that peak '
+                     'was. Land Registry data to {month}.')},
 ]
 
 
@@ -1008,8 +1021,13 @@ def ranked(t, metric, reverse):
     """Every local authority with a figure, best first for the page in hand."""
     scored = []
     for i in lads:
-        value = (latest_price(t, i) if metric == 'price'
-                 else window_change(real[t], i, RANK_WINDOW))
+        if metric == 'price':
+            value = latest_price(t, i)
+        elif metric == 'peak':
+            peak = real_peak(i, t)
+            value = peak[1] if peak else np.nan
+        else:
+            value = window_change(real[t], i, RANK_WINDOW)
         if np.isfinite(value):
             scored.append((value, i))
     scored.sort(key = lambda pair: pair[0], reverse = reverse)
@@ -1180,6 +1198,17 @@ def map_figure(t, metric):
                   f'<span class="legend-ramp is-sequential"></span>'
                   f'<span class="pg-map-end">{money(hi)}</span>')
         what = f'Average {type_label(t).lower()} price, {LATEST_LABEL}'
+    elif metric == 'peak':
+        values = [(real_peak(i, t) or (None, np.nan))[1] for i in lads]
+        name = f'peak-{t}.svg'
+        lo, hi = choropleth(values, 'change', f'{MAP_DIR}/{name}')
+        alt = (f'Map of UK local authorities shaded by how far the average '
+               f'{type_label(t).lower()} price is below its own real-terms peak')
+        legend = (f'<span class="pg-map-end">{pct(lo, 0)}</span>'
+                  f'<span class="legend-ramp"></span>'
+                  f'<span class="pg-map-end">{pct(hi, 0)}</span>')
+        what = (f'How far the average {type_label(t).lower()} price sits below its own '
+                f'real-terms peak, {LATEST_LABEL}')
     else:
         values = [window_change(real[t], i, RANK_WINDOW) for i in lads]
         name = f'change-{RANK_WINDOW // 12}y-{t}.svg'
@@ -1205,7 +1234,11 @@ def map_figure(t, metric):
 # The ranking tables
 
 def rank_table(t, rows, metric, caption, start_rank = 1):
-    if metric == 'price':
+    if metric == 'peak':
+        head_cells = ('<th scope="col" class="pg-num">Below peak</th>'
+                      '<th scope="col">Peak was</th>'
+                      '<th scope="col" class="pg-num">Average price now</th>')
+    elif metric == 'price':
         head_cells = ('<th scope="col" class="pg-num">Average price</th>'
                       + ''.join(f'<th scope="col" class="pg-num">Real change<span class="pg-from">{esc(label)}</span></th>'
                                 for label, _ in RANK_COLUMNS[1:]))
@@ -1221,7 +1254,12 @@ def rank_table(t, rows, metric, caption, start_rank = 1):
 
     body = ''
     for n, (value, i) in enumerate(rows, start = start_rank):
-        if metric == 'price':
+        if metric == 'peak':
+            at = real_peak(i, t)[0]
+            cells = (num(value)
+                     + f'<td class="pg-muted">{esc(pretty_month(month_labels[at]))}</td>'
+                     + f'<td class="pg-num">{money(latest_price(t, i))}</td>')
+        elif metric == 'price':
             cells = (f'<td class="pg-num">{money(value)}</td>'
                      + ''.join(num(window_change(real[t], i, back)) for _, back in RANK_COLUMNS[1:]))
         else:
@@ -1263,6 +1301,24 @@ def rank_prose(spec, t, rows):
             second = (f'The cheapest, {other_name}, is {money(other_value)}; '
                       f'{top_name} costs {top_value / other_value:.1f} times as much.')
         return f'<p class="pg-verdict">{first}{second}</p>'
+
+    if spec['metric'] == 'peak':
+        at, _ = real_peak(top, t)
+        uk_peak = real_peak(uk_area, t)
+        still = sum(1 for v, _ in rows if v > -1)
+        far = sum(1 for v, _ in rows if v <= -10)
+        first = (f'The average {what} in <b>{top_name}</b> is <b>{abs(top_value):.1f}% below</b> '
+                 f'its own peak in real terms - prices there were at their highest in '
+                 f'<b>{esc(pretty_month(month_labels[at]))}</b> and have not been worth as '
+                 f'much since. ')
+        second = (f'Of the {len(rows)} local authorities with a figure, <b>{far}</b> are more '
+                  f'than 10% below their own peak, '
+                  + ('and not one of them is within a percent of it. ' if still == 0
+                     else f'and <b>{still}</b> are within a percent of it. '))
+        third = ((f'The UK as a whole peaked in '
+                  f'{esc(pretty_month(month_labels[uk_peak[0]]))} and is '
+                  f'{abs(uk_peak[1]):.1f}% below that.') if uk_peak else '')
+        return f'<p class="pg-verdict">{first}{second}{third}</p>'
 
     since = esc(pretty_month(month_labels[LATEST - RANK_WINDOW]))
     cash = window_change(nominal[t], top, RANK_WINDOW)
@@ -1319,11 +1375,18 @@ def ranking_page(spec):
         f'<li><a href="/house-prices/{other["slug"]}/">{esc(other["h1"])}</a></li>'
         for other in RANKINGS if other['slug'] != slug)
 
-    basis = ('Prices are the Land Registry average for each local authority in '
-             f'{esc(LATEST_LABEL)}.' if metric == 'price' else
-             f'Real terms means in {esc(CPI_BASE)} money: the cash change less CPI '
-             f'inflation over the same five years. Areas are local authorities; the '
-             f'national and regional averages are not ranked.')
+    if metric == 'price':
+        basis = ('Prices are the Land Registry average for each local authority in '
+                 f'{esc(LATEST_LABEL)}.')
+    elif metric == 'peak':
+        basis = (f'Each area is measured against its own highest month in {esc(CPI_BASE)} '
+                 f'money, not against a national peak borrowed from somewhere else - which '
+                 f'is why the month differs from one area to the next. Areas are local '
+                 f'authorities; the national and regional averages are not ranked.')
+    else:
+        basis = (f'Real terms means in {esc(CPI_BASE)} money: the cash change less CPI '
+                 f'inflation over the same five years. Areas are local authorities; the '
+                 f'national and regional averages are not ranked.')
 
     return head(title, description, path, spec['h1']) + f'''
 <main class="pg">
@@ -1414,8 +1477,12 @@ with open('web/data/pages.json', 'w', encoding = 'utf-8') as f:
 
 # Owned by this step rather than by step 06, because this is the step that knows
 # what pages exist. 'lastmod' tracks the data the pages are built from, so it
-# stays honest without anyone having to remember it.
-urls = ([f'{SITE}/', f'{SITE}/house-prices/']
+# stays honest without anyone having to remember it. The homepage and the detail
+# map at /map/ are written by hand rather than here, but they are still pages on
+# the site and still have to be listed. The chart at /chart/ is not: it carries
+# a noindex, because it is a tool reached from the maps rather than a page
+# anybody should land on cold.
+urls = ([f'{SITE}/', f'{SITE}/map/', f'{SITE}/house-prices/']
         + [f'{SITE}/house-prices/{spec["slug"]}/' for spec in RANKINGS]
         + [f'{SITE}/house-prices/{slugs[i]}/' for i in page_areas])
 

@@ -4,14 +4,21 @@
  * All computation happens here in the browser — the server only ever serves
  * static files. */
 
-import { loadMeta, loadType, isLoaded, price, growth, growthByArea, priceByArea, annualise, coverage } from './data.js';
+import { loadMeta, loadType, isLoaded, price, growth, growthByArea, priceByArea, annualise, coverage, areaOptions } from './data.js';
 import { createMap } from './map-canvas.js';
 import { createChart, formatPrice } from './chart.js';
+import { sectorOf, lookup, tidy } from './postcode.js';
 
 const DEFAULT_AREA_CODE = 'K02000001';   // United Kingdom
 const DEFAULT_START = '2005-01';
 const THUMB = 16;                        // matches the slider thumb in style.css
 const CTA_SEEN_KEY = 'ukhp.map-cta-seen';
+
+/* Where a postcode leaves the map: close enough that the area it picked fills
+ * a good part of it, far enough out to still show which neighbours it sits
+ * between. This map has no basemap, so there is nothing to be gained by going
+ * further in than the shape of the district itself. */
+const POSTCODE_ZOOM = 9;
 
 const el = {
 	startSlider: document.getElementById('start-month'),
@@ -44,6 +51,9 @@ const el = {
 	areaPageLink: document.getElementById('area-page-link'),
 	areaPageHref: document.getElementById('area-page-href'),
 	areaPageName: document.getElementById('area-page-name'),
+	postcodeForms: document.querySelectorAll('form.postcode'),
+	mapLink: document.getElementById('map-link'),
+	chartLink: document.getElementById('chart-link'),
 	topbarMeta: document.getElementById('topbar-meta'),
 	basisNote: document.getElementById('basis-note'),
 };
@@ -244,6 +254,18 @@ function render() {
  * simply never appears, which costs a link and breaks nothing. */
 let areaPages = null;
 
+
+/* The other map, with whatever is selected here carried over. The markup
+ * keeps the bare URL so a crawler still follows one link to one page; the
+ * query is only ever added for a reader who has chosen something. */
+function renderMapLink() {
+	if (!meta) return;
+
+	const area = encodeURIComponent(meta.areas[state.area].c);
+	el.mapLink.href = `/map/?area=${area}`;
+	el.chartLink.href = `/chart/?area=${area}`;
+}
+
 function renderAreaPageLink() {
 	if (!meta || !areaPages) return;
 
@@ -323,6 +345,7 @@ function setArea(area, fromMap = false) {
 	// National and regional series have no polygon to outline
 	mapView.setSelected(area < meta.geoAreas ? area : null);
 	renderAreaDetail();
+	renderMapLink();
 
 	if (!fromMap) return;
 
@@ -342,6 +365,56 @@ function setArea(area, fromMap = false) {
 	el.areaPanel.classList.remove('is-updated');
 	void el.areaPanel.offsetWidth;   // restart the animation on a repeat click
 	el.areaPanel.classList.add('is-updated');
+}
+
+
+/* ---------- postcode ---------- */
+
+/* The box says which area it landed on rather than just selecting it. That
+ * matters here: the lookup is by postcode sector, and a sector that straddles
+ * a boundary resolves to the district most of it sits in, so around one
+ * postcode in thirty belongs to the area next door. Never to the wrong
+ * country, though - those sectors are held postcode by postcode. */
+async function findPostcode(event) {
+	event.preventDefault();
+
+	// Whichever of the two boxes was used: the one by the controls and the one
+	// by the chart are the same control, and each keeps its own readout.
+	const form = event.currentTarget;
+	const input = form.querySelector('input');
+	const note = form.querySelector('.postcode-note');
+
+	const typed = input.value.trim();
+	const sector = sectorOf(typed);
+
+	if (!sector) {
+		note.textContent = typed ? 'That does not look like a UK postcode.' : '';
+		return;
+	}
+
+	note.textContent = 'Looking up…';
+
+	let found;
+	try {
+		found = await lookup(typed);
+	} catch (error) {
+		note.textContent = 'Could not load the postcode data. Please try again.';
+		return;
+	}
+
+	const area = found ? meta.areas.findIndex((entry) => entry.c === found.code) : -1;
+
+	if (area < 0) {
+		note.textContent = found
+			? 'There are no figures for that area.'
+			: 'No match for that postcode.';
+		return;
+	}
+
+	setArea(area, true);
+	// Selected is not much use if it is somewhere off the edge of the view
+	mapView.flyTo(found.lat, found.lon, POSTCODE_ZOOM);
+	note.textContent = `${tidy(typed)} is in ${meta.areas[area].n}`;
 }
 
 function describeArea(area) {
@@ -364,6 +437,8 @@ function applyMapMode() {
 }
 
 function wireControls() {
+	for (const form of el.postcodeForms) form.addEventListener('submit', findPostcode);
+
 	el.dataToggle.hidden = false;
 	el.dataToggle.addEventListener('click', toggleDataTable);
 
@@ -435,50 +510,7 @@ function populateControls() {
 		.map((type, i) => `<option value="${i}">${typeLabel(type)}</option>`)
 		.join('');
 
-	// Grouped by tier, so a list of four hundred names reads as a hierarchy
-	// rather than as one run the eye has to search. The ONS code says which
-	// tier a series belongs to: K02 the UK, a 9 in second place a country, E12
-	// a region, and E10, E11 or E13 a county - shire, metropolitan, and the two
-	// halves of London respectively.
-	//
-	// The option's value stays the area's own index, so reordering what is on
-	// screen cannot pull it out of step with the data behind it.
-	const option = (area, i) => `<option value="${i}">${area.n}</option>`;
-
-	const tierOf = (code) => {
-		if (code.startsWith('K02')) return 'uk';
-		if (/^[EWSN]9/.test(code)) return 'country';
-		if (code.startsWith('E12')) return 'region';
-		if (/^E1[013]/.test(code)) return 'county';
-		return 'other';
-	};
-
-	const indexed = meta.areas.map((area, i) => ({ area, i }));
-	const inTier = (tier) => indexed
-		.slice(meta.geoAreas)
-		.filter((entry) => tierOf(entry.area.c) === tier)
-		.sort((a, b) => a.area.n.localeCompare(b.area.n, 'en-GB'));
-
-	// The UK leads its group rather than sorting into the middle of it: it is
-	// the default selection and the whole of which the rest are parts, so a
-	// reader looking for it should not have to hunt past Scotland.
-	const countries = [...inTier('uk'), ...inTier('country')];
-
-	const group = (label, entries) => (entries.length
-		? `<optgroup label="${label}">` +
-		  entries.map((entry) => option(entry.area, entry.i)).join('') +
-		  `</optgroup>`
-		: '');
-
-	el.areaSelect.innerHTML =
-		group('Countries', countries) +
-		group('Regions of England', inTier('region')) +
-		group('Counties', inTier('county')) +
-		group('Other series', inTier('other')) +
-		`<optgroup label="Local authorities">` +
-		indexed.slice(0, meta.geoAreas)
-			.map((entry) => option(entry.area, entry.i)).join('') +
-		`</optgroup>`;
+	el.areaSelect.innerHTML = areaOptions();
 
 	const last = meta.nMonths - 1;
 	for (const slider of [el.startSlider, el.endSlider]) {
@@ -506,6 +538,7 @@ function populateControls() {
 	const defaultArea = meta.areas.findIndex((area) => area.c === DEFAULT_AREA_CODE);
 	state.area = wanted >= 0 ? wanted : defaultArea >= 0 ? defaultArea : 0;
 	el.areaSelect.value = String(state.area);
+	renderMapLink();
 
 	// Browsers restore checked radios across a reload, so the toggle is read
 	// rather than assumed — otherwise the map and the control disagree after
@@ -584,7 +617,7 @@ async function start() {
 
 	// Nothing on screen waits on this, and a failure costs one link rather than
 	// the page, so it is fetched last and its rejection is swallowed.
-	fetch('data/pages.json')
+	fetch('/data/pages.json')
 		.then((response) => (response.ok ? response.json() : null))
 		.then((loaded) => {
 			areaPages = loaded;

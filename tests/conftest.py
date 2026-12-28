@@ -156,6 +156,34 @@ def places():
     return json.loads(_require(WEB_DATA / 'places.geojson').read_text(encoding = 'utf-8'))
 
 
+@pytest.fixture(scope = 'session')
+def postcodes():
+    """Every postcode shard, merged and resolved to ONS codes.
+
+    Step 09 writes one file per postcode area and indexes the districts within
+    each, so a district is position 3 in SW.json and position 11 in M.json.
+    Resolving those here means the checks read as what the box answers rather
+    than as arithmetic on whichever file the sector landed in. `shards` is kept
+    alongside for the handful of checks that are about the files themselves.
+    """
+    directory = _require(WEB_DATA / 'postcodes')
+    shards = {path.stem: json.loads(path.read_text())
+              for path in sorted(directory.glob('*.json'))}
+
+    if not shards:
+        pytest.skip('web/data/postcodes is empty - run step 09')
+
+    sectors, exceptions = {}, {}
+    for shard in shards.values():
+        codes = shard['districts']
+        for sector, (code, latitude, longitude) in shard['sectors'].items():
+            sectors[sector] = (codes[code], latitude, longitude)
+        for unit, (code, latitude, longitude) in shard['exceptions'].items():
+            exceptions[unit] = (codes[code], latitude, longitude)
+
+    return {'shards': shards, 'sectors': sectors, 'exceptions': exceptions}
+
+
 ####################
 # The pipeline's own output, where it has been pulled
 

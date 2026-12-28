@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Full UK house price chart, 1995 to today | Real House Prices</title>
+<link rel="canonical" href="https://realhouseprices.uk/chart/">
+
+<!-- A tool rather than a page to be found: it is 130 words of markup around a
+     plot, and a thin URL in the index is a small tax on everything else here.
+     'follow' so the links out of it still count. -->
+<meta name="robots" content="noindex, follow">
+<meta name="description" content="The whole price history for any UK area on one full screen chart, in real or cash terms, with every property type side by side. Drag across it to zoom into a period.">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://realhouseprices.uk/chart/">
+<meta property="og:site_name" content="Real House Prices">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="The full UK house price chart">
+<meta property="og:description" content="Every month since 1995 for any area, adjusted for inflation, on a chart you can zoom into.">
+<meta property="og:image" content="https://realhouseprices.uk/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="preload" href="/vendor/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+
+<!-- Every housing type is a line here rather than a row in a table, so all
+     five matrices are wanted rather than only the selected one. -->
+<link rel="preload" href="/data/meta.json" as="fetch" crossorigin>
+<link rel="preload" href="/data/prices-0.bin" as="fetch" crossorigin>
+
+<link rel="modulepreload" href="/js/data.js">
+<link rel="modulepreload" href="/js/chart.js">
+
+<link rel="stylesheet" href="/vendor/uPlot.min.css">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 20h18"></path>
+          <path d="M6 20V11l6-5 6 5v9"></path>
+          <path d="M10 20v-5h4v5"></path>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">RealHousePrices.uk</span>
+        <span class="brand-sub">Local house prices</span>
+      </span>
+    </a>
+    <div class="topbar-right">
+      <nav class="topbar-nav"><a href="/house-prices/">House prices by area</a></nav>
+      <div class="topbar-meta" id="topbar-meta"></div>
+    </div>
+  </div>
+</header>
+
+<div class="masthead">
+  <h1>The full house price chart</h1>
+  <p class="masthead-sub">Every month since 1995, for any area, with the room to read it</p>
+</div>
+
+<main class="chart-page">
+
+  <section class="panel chart-panel" aria-labelledby="chart-heading">
+    <h2 id="chart-heading" class="visually-hidden">Price history</h2>
+
+    <div class="chart-controls">
+      <div class="field">
+        <label for="area-select">Area</label>
+        <div class="select-wrap"><select id="area-select"></select></div>
+      </div>
+      <div class="field">
+        <label for="price-basis">Price basis</label>
+        <div class="select-wrap">
+          <select id="price-basis">
+            <option value="real" selected>Real (inflation adjusted)</option>
+            <option value="nominal">Nominal</option>
+          </select>
+        </div>
+      </div>
+      <div class="chart-actions">
+        <button type="button" id="reset-zoom">Reset zoom</button>
+        <a class="chart-back" id="chart-back" href="/">Back to the map</a>
+      </div>
+    </div>
+
+    <!-- Says what the drag does. uPlot carries no affordance for it, and a
+         chart that can be zoomed but does not say so is one that is not. -->
+    <p class="chart-hint">
+      Drag across the chart to zoom into a period. Double-click it, or use
+      <b>Reset zoom</b>, to come back out. Click a name in the key to hide
+      that line.
+    </p>
+
+    <h3 id="chart-title" class="chart-title">—</h3>
+    <div id="chart"></div>
+
+    <div id="chart-status" class="chart-status">
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Loading prices</span>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <p class="footer-note" id="basis-note"></p>
+    <p>
+      Contains HM Land Registry, ONS and OS data &copy; Crown copyright and database right 2025&ndash;2026.
+      UK House Price Index produced by HM Land Registry, ONS, Registers of Scotland and
+      Land &amp; Property Services Northern Ireland. Licensed under the
+      <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" rel="noopener">Open Government Licence v3.0</a>.
+    </p>
+  </div>
+</footer>
+
+<script src="/vendor/uPlot.iife.min.js" defer></script>
+<script type="module" src="/js/full-chart.js"></script>
+
+</body>
+</html>

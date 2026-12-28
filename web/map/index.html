@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UK House Price Map, Inflation Adjusted</title>
+<link rel="canonical" href="https://realhouseprices.uk/map/">
+<meta name="description" content="An interactive map of house prices in every UK council area, adjusted for inflation. Zoom in to street level and find your own road. Land Registry data.">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://realhouseprices.uk/map/">
+<meta property="og:site_name" content="Real House Prices">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="UK house price map, adjusted for inflation">
+<meta property="og:description" content="Zoom in to your own streets and see how much house prices there have really changed.">
+<meta property="og:image" content="https://realhouseprices.uk/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="preload" href="/vendor/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+
+<!-- The same three the homepage starts early, for the same reason: between
+     them they are the whole payload the map waits on. -->
+<link rel="preload" href="/data/lads.geojson" as="fetch" crossorigin>
+<link rel="preload" href="/data/meta.json" as="fetch" crossorigin>
+<link rel="preload" href="/data/prices-0.bin" as="fetch" crossorigin>
+
+<!-- The basemap tiles. Opening the connection during parsing takes the TLS
+     handshake off the critical path for the first of them. -->
+<link rel="preconnect" href="https://server.arcgisonline.com">
+
+<link rel="modulepreload" href="/js/data.js">
+<link rel="modulepreload" href="/js/map-canvas.js">
+<link rel="modulepreload" href="/js/postcode.js">
+<link rel="modulepreload" href="/js/chart.js">
+
+<link rel="stylesheet" href="/vendor/uPlot.min.css">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 20h18"></path>
+          <path d="M6 20V11l6-5 6 5v9"></path>
+          <path d="M10 20v-5h4v5"></path>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">RealHousePrices.uk</span>
+        <span class="brand-sub">Local house prices</span>
+      </span>
+    </a>
+    <div class="topbar-right">
+      <nav class="topbar-nav"><a href="/house-prices/">House prices by area</a></nav>
+      <div class="topbar-meta" id="topbar-meta"></div>
+    </div>
+  </div>
+</header>
+
+<div class="masthead">
+  <h1>UK house price map, adjusted for inflation</h1>
+  <p class="masthead-sub">The full detail map. Zoom in far enough to find your own streets</p>
+</div>
+
+<main class="layout">
+
+  <section class="panel controls" aria-labelledby="controls-heading">
+    <h2 id="controls-heading" class="panel-title">Explore</h2>
+    <ol class="steps">
+      <li>Set the date range and housing type.</li>
+      <li><b>Zoom in</b> with the buttons on the map, or a double <span class="pointer-verb">click</span>.</li>
+      <li><span class="pointer-verb">Click</span> any area for its reading.</li>
+    </ol>
+
+    <!-- Here the lookup is worth more than on the homepage: it knows where the
+         postcode is, not just which area it is in, so the map can travel to
+         it rather than simply colouring one district. -->
+    <form class="field postcode" novalidate>
+      <label for="postcode">Your postcode</label>
+      <div class="postcode-row">
+        <input type="text" id="postcode" name="postcode" placeholder="e.g. SW1A 1AA"
+               autocomplete="postal-code" autocapitalize="characters" spellcheck="false"
+               maxlength="9" enterkeyhint="search" aria-describedby="postcode-note">
+        <button type="submit">Find</button>
+      </div>
+      <p class="postcode-note" id="postcode-note" role="status"></p>
+    </form>
+
+    <div class="field">
+      <div class="field-head">
+        <label for="start-month">Date range</label>
+        <span class="range-readout">
+          <span id="start-label">—</span>
+          <span class="range-arrow" aria-hidden="true">→</span>
+          <span id="end-label">—</span>
+        </span>
+      </div>
+
+      <div class="range">
+        <span class="range-track" aria-hidden="true"><span class="range-fill" id="range-fill"></span></span>
+        <input type="range" id="start-month" min="0" max="0" value="0" step="1" aria-label="Start month">
+        <input type="range" id="end-month" min="0" max="0" value="0" step="1" aria-label="End month">
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="house-type">Housing type</label>
+        <div class="select-wrap"><select id="house-type"></select></div>
+      </div>
+      <div class="field">
+        <label for="price-basis">Price basis</label>
+        <div class="select-wrap">
+          <select id="price-basis">
+            <option value="real" selected>Real (inflation adjusted)</option>
+            <option value="nominal">Nominal</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="field-label" id="map-shows-label">Map shows</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="map-shows-label">
+        <input type="radio" name="map-mode" id="map-mode-change" value="change" checked>
+        <label class="segmented-option" for="map-mode-change">Price change</label>
+        <input type="radio" name="map-mode" id="map-mode-price" value="price">
+        <label class="segmented-option" for="map-mode-price">Average price</label>
+        <span class="segmented-thumb" aria-hidden="true"></span>
+      </div>
+      <p class="field-note">
+        Average price is the level in the end month; price change is the whole
+        range. Both follow the housing type and price basis above.
+      </p>
+    </div>
+  </section>
+
+  <section class="panel map-panel" aria-labelledby="map-heading">
+    <h2 id="map-heading" class="visually-hidden">Street map of price changes</h2>
+    <div id="map" role="application" aria-label="Street map of the UK with local authorities coloured by house price change"></div>
+
+    <div id="map-status" class="map-status">
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Loading map</span>
+    </div>
+
+    <div class="legend" id="legend" hidden>
+      <div class="legend-title" id="legend-title"></div>
+      <div class="legend-scale">
+        <span class="legend-label" id="legend-min"></span>
+        <span class="legend-ramp" aria-hidden="true"></span>
+        <span class="legend-label" id="legend-max"></span>
+      </div>
+      <div class="legend-nodata"><span class="legend-swatch" aria-hidden="true"></span> No data</div>
+    </div>
+
+    <!-- The way back, on the map for the same reason the way here is on the
+         other one. The area travels with it, so whichever one is selected is
+         still selected on the other side. -->
+    <a class="map-link is-back" id="map-link" href="/">Back<span class="map-link-word"> to the quick map</span></a>
+
+    <!-- Required wherever the tiles are shown, so it sits on the map itself
+         rather than only in the footer, where the full credit is. -->
+    <p class="map-credit">
+      Basemap: <a href="https://www.esri.com/" rel="noopener">Esri</a>, HERE, Garmin,
+      &copy; <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors
+    </p>
+  </section>
+
+  <section class="panel area-panel" aria-labelledby="area-heading">
+    <h2 id="area-heading" class="panel-title">Area detail</h2>
+
+    <div class="headline" id="headline">
+      <div class="headline-area" id="headline-area">—</div>
+      <div class="headline-value" id="headline-value">—</div>
+      <div class="headline-label" id="headline-label">—</div>
+    </div>
+
+    <div class="chart-block">
+      <h3 id="chart-title" class="chart-title">—</h3>
+      <div id="chart"></div>
+    </div>
+
+    <p class="chart-link"><a id="chart-link" href="/chart/">Open the full chart</a></p>
+
+    <p class="area-page-link" id="area-page-link" hidden>
+      <a id="area-page-href" href="/house-prices/">See the full history for <span id="area-page-name"></span></a>
+    </p>
+  </section>
+
+</main>
+
+<section class="about" aria-labelledby="about-heading">
+  <div class="about-inner">
+    <h2 id="about-heading">The full detail map</h2>
+    <p>
+      This is the same house price data as the main map, drawn over a street
+      map instead of a plain background. It is the slower of the two: the
+      streets arrive as map tiles while you move around, so there is more to
+      download here than on the front page. In exchange you can zoom in until
+      the roads have names and work out which local authority your own part of
+      town actually sits in.
+    </p>
+    <p>
+      The coloured areas are local authority districts, and the boundaries
+      between them are the generalised ONS release, so at close range they run
+      near the real line rather than exactly along it. Prices are averages for
+      the whole district either way, not for the street under the pointer. For
+      the price history of one area, with the chart and the figures, use
+      <a href="/house-prices/">its own page</a>, and for the quick overview of
+      the whole country use <a href="/">the main map</a>.
+    </p>
+  </div>
+</section>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <p class="footer-note" id="basis-note"></p>
+    <p>
+      Contains HM Land Registry, ONS and OS data &copy; Crown copyright and database right 2025&ndash;2026.
+      UK House Price Index produced by HM Land Registry, ONS, Registers of Scotland and
+      Land &amp; Property Services Northern Ireland. Licensed under the
+      <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" rel="noopener">Open Government Licence v3.0</a>.
+    </p>
+    <p>
+      Postcodes from the ONS Postcode Directory. Contains OS data and Royal Mail data
+      &copy; Crown copyright and Royal Mail copyright and database right 2026.
+    </p>
+    <p>
+      Basemap sources: Esri, HERE, Garmin, USGS, Intermap, INCREMENT P, NRCan, Esri Japan,
+      METI, Esri China (Hong Kong), Esri Korea, Esri (Thailand), NGCC,
+      &copy; <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors,
+      and the GIS User Community.
+    </p>
+  </div>
+</footer>
+
+<!-- defer, so the parser is never held up: deferred classic scripts and
+     module scripts both run after parsing, in document order, so uPlot is
+     defined before full-map.js runs. -->
+<script src="/vendor/uPlot.iife.min.js" defer></script>
+<script type="module" src="/js/full-map.js"></script>
+
+</body>
+</html>

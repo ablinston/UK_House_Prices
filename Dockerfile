@@ -1,6 +1,8 @@
 # UK House Prices — dev container image.
 #
 # Slim Python base for the data pipeline (src/, functions/, global.py).
+# docker-compose.yml builds it for a pipeline run, and the IDE opens the same
+# image by tag as a dev container, so the tag is worth leaving alone.
 # Also provisions git and the Claude Code CLI so both are usable inside the
 # container. Host credentials for git and Claude Code are bind-mounted at
 # runtime by .devcontainer/devcontainer.json — this image itself ships no

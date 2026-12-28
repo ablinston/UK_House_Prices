@@ -42,6 +42,7 @@
 <link rel="modulepreload" href="js/data.js">
 <link rel="modulepreload" href="js/map-canvas.js">
 <link rel="modulepreload" href="js/chart.js">
+<link rel="modulepreload" href="js/postcode.js">
 
 <link rel="stylesheet" href="vendor/uPlot.min.css">
 <link rel="stylesheet" href="css/style.css">
@@ -96,6 +97,20 @@
       <li><b><span class="pointer-verb">Click</span> any area on the map.</b></li>
       <li>Its price history appears under <b>Area detail</b>.</li>
     </ol>
+
+    <!-- The quickest way in for someone who knows their postcode and not their
+         council. The lookup it needs is fetched the first time it is used, so
+         a visitor who ignores the box pays nothing for it. -->
+    <form class="field postcode" novalidate>
+      <label for="postcode">Your postcode</label>
+      <div class="postcode-row">
+        <input type="text" id="postcode" name="postcode" placeholder="e.g. SW1A 1AA"
+               autocomplete="postal-code" autocapitalize="characters" spellcheck="false"
+               maxlength="9" enterkeyhint="search" aria-describedby="postcode-note">
+        <button type="submit">Find</button>
+      </div>
+      <p class="postcode-note" id="postcode-note" role="status"></p>
+    </form>
 
     <div class="field">
       <div class="field-head">
@@ -168,6 +183,11 @@
       </div>
       <div class="legend-nodata"><span class="legend-swatch" aria-hidden="true"></span> No data</div>
     </div>
+
+    <!-- On the map rather than in the panel beside it: this is the map that
+         cannot show you a street, so the offer belongs where that is felt.
+         The word it loses on a narrow screen is the one it can spare. -->
+    <a class="map-link" id="map-link" href="/map/">Full <span class="map-link-word">detail </span>map</a>
   </section>
 
   <section class="panel area-panel" id="area-panel" aria-labelledby="area-heading">
@@ -177,6 +197,20 @@
         <select id="area-select" aria-label="Choose an area"></select>
       </div>
     </div>
+
+    <!-- The same box as the one in the panel above, here because this is where
+         somebody reading the figures is sitting when they think to look their
+         own area up, and the dropdown next to it is 400 names long. -->
+    <form class="field postcode" novalidate>
+      <label for="postcode-area">Find an area by postcode</label>
+      <div class="postcode-row">
+        <input type="text" id="postcode-area" name="postcode" placeholder="e.g. SW1A 1AA"
+               autocomplete="postal-code" autocapitalize="characters" spellcheck="false"
+               maxlength="9" enterkeyhint="search" aria-describedby="postcode-area-note">
+        <button type="submit">Find</button>
+      </div>
+      <p class="postcode-note" id="postcode-area-note" role="status"></p>
+    </form>
 
     <div class="headline" id="headline">
       <div class="headline-area" id="headline-area">—</div>
@@ -188,6 +222,8 @@
       <h3 id="chart-title" class="chart-title">—</h3>
       <div id="chart"></div>
     </div>
+
+    <p class="chart-link"><a id="chart-link" href="/chart/">Open the full chart</a></p>
 
     <div class="pg-data area-data">
       <button type="button" class="pg-data-toggle" id="data-toggle" aria-expanded="false" aria-controls="area-data" hidden>Show chart data</button>
@@ -241,7 +277,8 @@
       There is also a page for every
       <a href="/house-prices/">county, region and country</a>, with the full
       history, the change over one, five and ten years, and a breakdown by
-      property type.
+      property type, and a <a href="/map/">full detail map</a> that draws the
+      same figures over a street map you can zoom into.
     </p>
 
     <h2 id="faq-heading">Common questions</h2>
@@ -295,6 +332,8 @@
     <p>
       Place names from <a href="https://www.geonames.org/" rel="noopener">GeoNames</a>, licensed under
       <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>.
+      Postcodes from the ONS Postcode Directory, which contains OS data and Royal Mail data
+      &copy; Crown copyright and Royal Mail copyright and database right 2026.
     </p>
   </div>
 </footer>
