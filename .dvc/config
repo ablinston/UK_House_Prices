@@ -1,0 +1,5 @@
+[core]
+    remote = storage
+['remote "storage"']
+    url = s3://ab-uk-house-prices
+    endpointurl = https://s3.eu-central-003.backblazeb2.com

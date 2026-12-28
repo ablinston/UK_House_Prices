@@ -1243,6 +1243,49 @@ export function createMap(container, { onSelect, describe, onContextLost, basema
 			selected = area;
 			invalidate();
 		},
+
+		/** Ease the view to a point, which is what the postcode box does once
+		 *  it has resolved one. Centre and zoom move together, so a lookup
+		 *  from the national view reads as travel rather than as a cut. */
+		flyTo(lat, lon, target) {
+			stopAnimation();
+			// The opening fit is the other thing that moves the view on its own,
+			// and the boundaries it waits for can arrive after a postcode has
+			// already been looked up
+			fitted = true;
+
+			const to = {
+				x: worldX(lon),
+				y: worldY(lat),
+				zoom: clamp(target, MIN_ZOOM, maxZoom),
+			};
+
+			if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+				centre = { x: to.x, y: to.y };
+				zoom = to.zoom;
+				clampCentre();
+				invalidate();
+				return;
+			}
+
+			const from = { x: centre.x, y: centre.y, zoom };
+			const started = performance.now();
+			const duration = 700;
+
+			const step = (now) => {
+				const t = Math.min(1, (now - started) / duration);
+				const eased = 1 - (1 - t) ** 3;
+				centre = {
+					x: from.x + (to.x - from.x) * eased,
+					y: from.y + (to.y - from.y) * eased,
+				};
+				zoom = from.zoom + (to.zoom - from.zoom) * eased;
+				clampCentre();
+				invalidate();
+				animation = t < 1 ? requestAnimationFrame(step) : null;
+			};
+			animation = requestAnimationFrame(step);
+		},
 	};
 }
 

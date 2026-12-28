@@ -404,6 +404,63 @@ label,
 	color: var(--text-subtle);
 }
 
+/* ---------- Postcode box ---------- */
+
+/* The input and its button share a row and a height; on a narrow panel the
+   button keeps its label rather than shrinking to an icon, since 'Find' is
+   what makes it obvious the box does anything at all. */
+.postcode-row { display: flex; gap: 8px; }
+
+.postcode-row input {
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 9px 11px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--r-sm);
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+	font-size: 14px;
+	text-transform: uppercase;
+}
+
+.postcode-row input::placeholder { color: var(--text-subtle); text-transform: none; }
+.postcode-row input:hover { border-color: var(--text-subtle); }
+
+.postcode-row input:focus-visible {
+	outline: 3px solid var(--focus-ring);
+	outline-offset: 0;
+	border-color: var(--accent-bright);
+}
+
+.postcode-row button {
+	flex: 0 0 auto;
+	padding: 9px 15px;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: var(--accent);
+	color: var(--on-accent);
+	font: inherit;
+	font-size: 13.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.postcode-row button:hover { background: var(--accent-bright); }
+.postcode-row button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Empty until there is something to say, so it takes no room on a page nobody
+   has typed into yet. */
+.postcode-note {
+	margin: 7px 0 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--text-muted);
+}
+
+.postcode-note:empty { display: none; }
+
 /* ---------- Segmented toggle ---------- */
 
 .segmented {

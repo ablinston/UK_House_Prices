@@ -1177,6 +1177,6 @@ def test_the_shared_modules_read_their_data_from_the_root():
     detail map alone comes up blank - and nothing on the homepage, where the
     edit would have been made and tried out, would show it.
     """
-    for name in ('data.js', 'map-canvas.js', 'full-map.js'):
+    for name in ('data.js', 'map-canvas.js', 'full-map.js', 'postcode.js'):
         relative = re.findall(r"fetch\([`'](?!/)([^`']*data/[^`']+)", _read(JS / name))
         assert not relative, f'{name} fetches {relative} relative to the page'

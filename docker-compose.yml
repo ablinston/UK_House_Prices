@@ -1,0 +1,32 @@
+# How the pipeline runs on the Raspberry Pi.
+#
+#   docker compose run --rm pipeline
+#
+# builds the image if it is not there, mounts the repo, runs the weekly refresh
+# and takes the container away with it. Nothing is left behind to go stale, and
+# the exit code is the pipeline's own - which is what lets the calling script
+# push on a 0 and do nothing on anything else.
+#
+# This replaces the old build/create/exec by hand. The image keeps the
+# uk_house_prices:v1 tag, because .devcontainer/devcontainer.json opens that
+# image by name - so building here is also what refreshes the container Cursor
+# attaches to.
+
+services:
+  pipeline:
+    build: .
+    image: uk_house_prices:v1
+    working_dir: /workspace
+
+    # The whole repo, the way the container has always had it: the pipeline
+    # writes raw_data/, data/ and web/ in place, and those writes are the point.
+    volumes:
+      - .:/workspace
+
+    # Python buffers its output when it is not writing to a terminal, which on
+    # a cron run means the log arrives in blocks and out of step with anything
+    # the shell around it prints.
+    environment:
+      PYTHONUNBUFFERED: "1"
+
+    command: python src/00_run_pipeline.py

@@ -7,6 +7,7 @@
 import { loadMeta, loadType, isLoaded, price, growth, growthByArea, priceByArea, annualise, coverage } from './data.js';
 import { createMap } from './map-canvas.js';
 import { createChart, formatPrice } from './chart.js';
+import { sectorOf, lookup, tidy } from './postcode.js';
 
 const DEFAULT_AREA_CODE = 'K02000001';   // United Kingdom
 const DEFAULT_START = '2005-01';
@@ -44,6 +45,9 @@ const el = {
 	areaPageLink: document.getElementById('area-page-link'),
 	areaPageHref: document.getElementById('area-page-href'),
 	areaPageName: document.getElementById('area-page-name'),
+	postcodeForm: document.getElementById('postcode-form'),
+	postcode: document.getElementById('postcode'),
+	postcodeNote: document.getElementById('postcode-note'),
 	topbarMeta: document.getElementById('topbar-meta'),
 	basisNote: document.getElementById('basis-note'),
 };
@@ -344,6 +348,48 @@ function setArea(area, fromMap = false) {
 	el.areaPanel.classList.add('is-updated');
 }
 
+
+/* ---------- postcode ---------- */
+
+/* The box says which area it landed on rather than just selecting it. That
+ * matters here: the lookup is by postcode sector, and a sector that straddles
+ * a boundary resolves to the district most of it sits in, so around one
+ * postcode in thirty belongs to the area next door. Never to the wrong
+ * country, though - those sectors are held postcode by postcode. */
+async function findPostcode(event) {
+	event.preventDefault();
+
+	const typed = el.postcode.value.trim();
+	const sector = sectorOf(typed);
+
+	if (!sector) {
+		el.postcodeNote.textContent = typed ? 'That does not look like a UK postcode.' : '';
+		return;
+	}
+
+	el.postcodeNote.textContent = 'Looking up…';
+
+	let found;
+	try {
+		found = await lookup(typed);
+	} catch (error) {
+		el.postcodeNote.textContent = 'Could not load the postcode data. Please try again.';
+		return;
+	}
+
+	const area = found ? meta.areas.findIndex((entry) => entry.c === found.code) : -1;
+
+	if (area < 0) {
+		el.postcodeNote.textContent = found
+			? 'There are no figures for that area.'
+			: 'No match for that postcode.';
+		return;
+	}
+
+	setArea(area, true);
+	el.postcodeNote.textContent = `${tidy(typed)} is in ${meta.areas[area].n}`;
+}
+
 function describeArea(area) {
 	if (!meta) return '';
 
@@ -364,6 +410,8 @@ function applyMapMode() {
 }
 
 function wireControls() {
+	el.postcodeForm.addEventListener('submit', findPostcode);
+
 	el.dataToggle.hidden = false;
 	el.dataToggle.addEventListener('click', toggleDataTable);
 
