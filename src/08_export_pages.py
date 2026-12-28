@@ -1414,10 +1414,10 @@ with open('web/data/pages.json', 'w', encoding = 'utf-8') as f:
 
 # Owned by this step rather than by step 06, because this is the step that knows
 # what pages exist. 'lastmod' tracks the data the pages are built from, so it
-# stays honest without anyone having to remember it. The homepage and the detail
-# map at /map/ are written by hand rather than here, but they are still pages on
-# the site and still have to be listed.
-urls = ([f'{SITE}/', f'{SITE}/map/', f'{SITE}/house-prices/']
+# stays honest without anyone having to remember it. The homepage, the detail
+# map at /map/ and the full chart at /chart/ are written by hand rather than
+# here, but they are still pages on the site and still have to be listed.
+urls = ([f'{SITE}/', f'{SITE}/map/', f'{SITE}/chart/', f'{SITE}/house-prices/']
         + [f'{SITE}/house-prices/{spec["slug"]}/' for spec in RANKINGS]
         + [f'{SITE}/house-prices/{slugs[i]}/' for i in page_areas])
 

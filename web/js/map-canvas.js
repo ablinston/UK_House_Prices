@@ -1244,6 +1244,35 @@ export function createMap(container, { onSelect, describe, onContextLost, basema
 			invalidate();
 		},
 
+		/** Frame one area's polygon, for a page opened with an area already
+		 *  chosen. Returns false for the national and regional series, which
+		 *  have no polygon to frame. Instant rather than eased: this runs
+		 *  before the first paint, so there is nothing to travel from. */
+		fitArea(area) {
+			const feature = featureById[area];
+			if (!feature) return false;
+
+			measure();
+			if (width <= 1 || height <= 1) return false;
+
+			// Claims the view from the opening fit, the same way flyTo does
+			fitted = true;
+
+			const usableW = Math.max(1, width - FIT_PADDING * 2);
+			const usableH = Math.max(1, height - FIT_PADDING * 2);
+			const k = Math.min(usableW / Math.max(1, feature.maxX - feature.minX),
+			                   usableH / Math.max(1, feature.maxY - feature.minY));
+
+			zoom = clamp(REF_ZOOM + Math.log2(k), MIN_ZOOM, maxZoom);
+			centre = {
+				x: (feature.minX + feature.maxX) / 2,
+				y: (feature.minY + feature.maxY) / 2,
+			};
+			clampCentre();
+			invalidate();
+			return true;
+		},
+
 		/** Ease the view to a point, which is what the postcode box does once
 		 *  it has resolved one. Centre and zoom move together, so a lookup
 		 *  from the national view reads as travel rather than as a cut. */

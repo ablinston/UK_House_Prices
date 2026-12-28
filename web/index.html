@@ -187,7 +187,7 @@
     <!-- On the map rather than in the panel beside it: this is the map that
          cannot show you a street, so the offer belongs where that is felt.
          The word it loses on a narrow screen is the one it can spare. -->
-    <a class="map-link" href="/map/">Full <span class="map-link-word">detail </span>map</a>
+    <a class="map-link" id="map-link" href="/map/">Full <span class="map-link-word">detail </span>map</a>
   </section>
 
   <section class="panel area-panel" id="area-panel" aria-labelledby="area-heading">
@@ -222,6 +222,8 @@
       <h3 id="chart-title" class="chart-title">—</h3>
       <div id="chart"></div>
     </div>
+
+    <p class="chart-link"><a id="chart-link" href="/chart/">Open the full chart</a></p>
 
     <div class="pg-data area-data">
       <button type="button" class="pg-data-toggle" id="data-toggle" aria-expanded="false" aria-controls="area-data" hidden>Show chart data</button>

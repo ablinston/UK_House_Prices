@@ -149,6 +149,52 @@ export function coverage(type, area) {
 	return first < 0 ? null : { first, last };
 }
 
+/** The area dropdown, grouped by tier, as one block of <option> markup.
+ *
+ *  Grouped so that four hundred names read as a hierarchy rather than as one
+ *  run the eye has to search. The ONS code says which tier a series belongs
+ *  to: K02 the UK, a 9 in second place a country, E12 a region, and E10, E11
+ *  or E13 a county - shire, metropolitan, and the two halves of London. The
+ *  option's value stays the area's own index, so reordering what is on screen
+ *  cannot pull it out of step with the data behind it.
+ */
+export function areaOptions() {
+	const option = (area, i) => `<option value="${i}">${area.n}</option>`;
+
+	const tierOf = (code) => {
+		if (code.startsWith('K02')) return 'uk';
+		if (/^[EWSN]9/.test(code)) return 'country';
+		if (code.startsWith('E12')) return 'region';
+		if (/^E1[013]/.test(code)) return 'county';
+		return 'other';
+	};
+
+	const indexed = meta.areas.map((area, i) => ({ area, i }));
+	const inTier = (tier) => indexed
+		.slice(meta.geoAreas)
+		.filter((entry) => tierOf(entry.area.c) === tier)
+		.sort((a, b) => a.area.n.localeCompare(b.area.n, 'en-GB'));
+
+	// The UK leads its group rather than sorting into the middle of it: it is
+	// the default selection and the whole of which the rest are parts, so a
+	// reader looking for it should not have to hunt past Scotland.
+	const countries = [...inTier('uk'), ...inTier('country')];
+
+	const group = (label, entries) => (entries.length
+		? `<optgroup label="${label}">` +
+		  entries.map((entry) => option(entry.area, entry.i)).join('') +
+		  `</optgroup>`
+		: '');
+
+	return group('Countries', countries) +
+		group('Regions of England', inTier('region')) +
+		group('Counties', inTier('county')) +
+		group('Other series', inTier('other')) +
+		`<optgroup label="Local authorities">` +
+		indexed.slice(0, meta.geoAreas).map((entry) => option(entry.area, entry.i)).join('') +
+		`</optgroup>`;
+}
+
 /** Convert a total percentage change into an annualised rate.
  *  Mirrors the original Shiny app, which measured years as days / 365. */
 export function annualise(total, startMonth, endMonth) {

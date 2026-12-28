@@ -140,8 +140,6 @@
         range. Both follow the housing type and price basis above.
       </p>
     </div>
-
-    <p class="detail-link"><a href="/">Back to the quick map</a></p>
   </section>
 
   <section class="panel map-panel" aria-labelledby="map-heading">
@@ -162,6 +160,11 @@
       </div>
       <div class="legend-nodata"><span class="legend-swatch" aria-hidden="true"></span> No data</div>
     </div>
+
+    <!-- The way back, on the map for the same reason the way here is on the
+         other one. The area travels with it, so whichever one is selected is
+         still selected on the other side. -->
+    <a class="map-link is-back" id="map-link" href="/">Back<span class="map-link-word"> to the quick map</span></a>
 
     <!-- Required wherever the tiles are shown, so it sits on the map itself
          rather than only in the footer, where the full credit is. -->
@@ -184,6 +187,8 @@
       <h3 id="chart-title" class="chart-title">—</h3>
       <div id="chart"></div>
     </div>
+
+    <p class="chart-link"><a id="chart-link" href="/chart/">Open the full chart</a></p>
 
     <p class="area-page-link" id="area-page-link" hidden>
       <a id="area-page-href" href="/house-prices/">See the full history for <span id="area-page-name"></span></a>

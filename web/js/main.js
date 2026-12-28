@@ -4,7 +4,7 @@
  * All computation happens here in the browser — the server only ever serves
  * static files. */
 
-import { loadMeta, loadType, isLoaded, price, growth, growthByArea, priceByArea, annualise, coverage } from './data.js';
+import { loadMeta, loadType, isLoaded, price, growth, growthByArea, priceByArea, annualise, coverage, areaOptions } from './data.js';
 import { createMap } from './map-canvas.js';
 import { createChart, formatPrice } from './chart.js';
 import { sectorOf, lookup, tidy } from './postcode.js';
@@ -52,6 +52,8 @@ const el = {
 	areaPageHref: document.getElementById('area-page-href'),
 	areaPageName: document.getElementById('area-page-name'),
 	postcodeForms: document.querySelectorAll('form.postcode'),
+	mapLink: document.getElementById('map-link'),
+	chartLink: document.getElementById('chart-link'),
 	topbarMeta: document.getElementById('topbar-meta'),
 	basisNote: document.getElementById('basis-note'),
 };
@@ -252,6 +254,18 @@ function render() {
  * simply never appears, which costs a link and breaks nothing. */
 let areaPages = null;
 
+
+/* The other map, with whatever is selected here carried over. The markup
+ * keeps the bare URL so a crawler still follows one link to one page; the
+ * query is only ever added for a reader who has chosen something. */
+function renderMapLink() {
+	if (!meta) return;
+
+	const area = encodeURIComponent(meta.areas[state.area].c);
+	el.mapLink.href = `/map/?area=${area}`;
+	el.chartLink.href = `/chart/?area=${area}`;
+}
+
 function renderAreaPageLink() {
 	if (!meta || !areaPages) return;
 
@@ -331,6 +345,7 @@ function setArea(area, fromMap = false) {
 	// National and regional series have no polygon to outline
 	mapView.setSelected(area < meta.geoAreas ? area : null);
 	renderAreaDetail();
+	renderMapLink();
 
 	if (!fromMap) return;
 
@@ -495,50 +510,7 @@ function populateControls() {
 		.map((type, i) => `<option value="${i}">${typeLabel(type)}</option>`)
 		.join('');
 
-	// Grouped by tier, so a list of four hundred names reads as a hierarchy
-	// rather than as one run the eye has to search. The ONS code says which
-	// tier a series belongs to: K02 the UK, a 9 in second place a country, E12
-	// a region, and E10, E11 or E13 a county - shire, metropolitan, and the two
-	// halves of London respectively.
-	//
-	// The option's value stays the area's own index, so reordering what is on
-	// screen cannot pull it out of step with the data behind it.
-	const option = (area, i) => `<option value="${i}">${area.n}</option>`;
-
-	const tierOf = (code) => {
-		if (code.startsWith('K02')) return 'uk';
-		if (/^[EWSN]9/.test(code)) return 'country';
-		if (code.startsWith('E12')) return 'region';
-		if (/^E1[013]/.test(code)) return 'county';
-		return 'other';
-	};
-
-	const indexed = meta.areas.map((area, i) => ({ area, i }));
-	const inTier = (tier) => indexed
-		.slice(meta.geoAreas)
-		.filter((entry) => tierOf(entry.area.c) === tier)
-		.sort((a, b) => a.area.n.localeCompare(b.area.n, 'en-GB'));
-
-	// The UK leads its group rather than sorting into the middle of it: it is
-	// the default selection and the whole of which the rest are parts, so a
-	// reader looking for it should not have to hunt past Scotland.
-	const countries = [...inTier('uk'), ...inTier('country')];
-
-	const group = (label, entries) => (entries.length
-		? `<optgroup label="${label}">` +
-		  entries.map((entry) => option(entry.area, entry.i)).join('') +
-		  `</optgroup>`
-		: '');
-
-	el.areaSelect.innerHTML =
-		group('Countries', countries) +
-		group('Regions of England', inTier('region')) +
-		group('Counties', inTier('county')) +
-		group('Other series', inTier('other')) +
-		`<optgroup label="Local authorities">` +
-		indexed.slice(0, meta.geoAreas)
-			.map((entry) => option(entry.area, entry.i)).join('') +
-		`</optgroup>`;
+	el.areaSelect.innerHTML = areaOptions();
 
 	const last = meta.nMonths - 1;
 	for (const slider of [el.startSlider, el.endSlider]) {
@@ -566,6 +538,7 @@ function populateControls() {
 	const defaultArea = meta.areas.findIndex((area) => area.c === DEFAULT_AREA_CODE);
 	state.area = wanted >= 0 ? wanted : defaultArea >= 0 ? defaultArea : 0;
 	el.areaSelect.value = String(state.area);
+	renderMapLink();
 
 	// Browsers restore checked radios across a reload, so the toggle is read
 	// rather than assumed — otherwise the map and the control disagree after

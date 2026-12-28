@@ -52,6 +52,8 @@ const el = {
 	areaPageHref: document.getElementById('area-page-href'),
 	areaPageName: document.getElementById('area-page-name'),
 	postcodeForms: document.querySelectorAll('form.postcode'),
+	mapLink: document.getElementById('map-link'),
+	chartLink: document.getElementById('chart-link'),
 	topbarMeta: document.getElementById('topbar-meta'),
 	basisNote: document.getElementById('basis-note'),
 };
@@ -62,6 +64,7 @@ let meta = null;
 let mapView = null;
 let chart = null;
 let frame = null;
+let requestedArea = false;
 let areaPages = null;
 
 function formatPercent(value, digits = 1) {
@@ -173,6 +176,17 @@ function renderChart() {
 		`Average ${state.real ? 'real' : 'nominal'} price · ${meta.areas[state.area].n}`;
 }
 
+/* The other map, with whatever is selected here carried over. The markup
+ * keeps the bare URL so a crawler still follows one link to one page; the
+ * query is only ever added for a reader who has chosen something. */
+function renderMapLink() {
+	if (!meta) return;
+
+	const area = encodeURIComponent(meta.areas[state.area].c);
+	el.mapLink.href = `/?area=${area}`;
+	el.chartLink.href = `/chart/?area=${area}`;
+}
+
 /* Which areas have a page of their own. Absent until the fetch lands, and
  * absent for good if it fails, in which case the link never appears. */
 function renderAreaPageLink() {
@@ -211,6 +225,7 @@ function setArea(area, fromMap = false) {
 	renderHeadline();
 	renderChart();
 	renderAreaPageLink();
+	renderMapLink();
 
 	// The reading is below the map on a phone, so without this a tap can look
 	// like it did nothing. 'nearest' does nothing at all on a wide screen,
@@ -375,11 +390,14 @@ function populateControls() {
 	// here keeps whatever was selected
 	const requested = new URLSearchParams(location.search).get('area');
 	const wanted = requested ? meta.areas.findIndex((area) => area.c === requested) : -1;
+	requestedArea = wanted >= 0 && wanted < meta.geoAreas;
 	const defaultArea = meta.areas.findIndex((area) => area.c === DEFAULT_AREA_CODE);
 	state.area = wanted >= 0 ? wanted : defaultArea >= 0 ? defaultArea : 0;
 
 	// Browsers restore checked radios across a reload, so the toggle is read
 	// rather than assumed
+	renderMapLink();
+
 	const checked = Array.from(el.mapModes).find((radio) => radio.checked);
 	if (checked) state.mapMode = checked.value;
 	applyMapMode();
@@ -420,6 +438,11 @@ async function start() {
 	mapView.whenReady(() => {
 		el.mapStatus.hidden = true;
 		mapView.setSelected(state.area < meta.geoAreas ? state.area : null);
+
+		// Handed an area by the homepage, this map opens on it. A street map
+		// of the whole country is the one view it has no use for.
+		if (requestedArea) mapView.fitArea(state.area);
+
 		render();
 	});
 

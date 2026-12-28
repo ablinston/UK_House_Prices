@@ -32,12 +32,19 @@ function formatAxis(value) {
 	return '£' + Math.round(value / 1000) + 'k';
 }
 
-export function createChart(container, types) {
+/* `zoom` lets the reader drag across the plot to zoom into a period, and
+ * `fill` takes the height from the container rather than fixing it - both for
+ * the full chart at /chart/, where the plot is the page rather than one panel
+ * on it. The two map pages ask for neither and are unchanged. */
+export function createChart(container, types, { zoom = false, fill = false } = {}) {
 	let plot = null;
 	let lastData = null;
 
 	function size() {
-		return { width: Math.max(container.clientWidth, 240), height: 250 };
+		return {
+			width: Math.max(container.clientWidth, 240),
+			height: fill ? Math.max(container.clientHeight, 240) : 250,
+		};
 	}
 
 	function buildOptions() {
@@ -48,7 +55,7 @@ export function createChart(container, types) {
 
 		return {
 			...size(),
-			cursor: { drag: { x: false, y: false }, points: { size: 6 } },
+			cursor: { drag: { x: zoom, y: false }, points: { size: 6 } },
 			legend: { live: true },
 			scales: { x: { time: true } },
 			axes: [
@@ -102,6 +109,15 @@ export function createChart(container, types) {
 			lastData = data;
 			if (plot) plot.setData(data);
 			else build(data);
+		},
+
+		/** Back to the whole period, for the button beside a zoomable chart.
+		 *  uPlot resets on a double click of its own accord; this is the same
+		 *  thing for anyone who does not know that. */
+		resetZoom() {
+			if (!plot || !lastData) return;
+			const months = lastData[0];
+			plot.setScale('x', { min: months[0], max: months[months.length - 1] });
 		},
 	};
 }
