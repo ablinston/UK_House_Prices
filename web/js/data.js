@@ -35,7 +35,7 @@ function buildMonths(start, count) {
 }
 
 export async function loadMeta() {
-	const response = await fetch('data/meta.json');
+	const response = await fetch('/data/meta.json');
 	if (!response.ok) throw new Error(`meta.json: ${response.status}`);
 
 	meta = await response.json();
@@ -60,7 +60,7 @@ export function loadType(type) {
 	if (matrices[type]) return Promise.resolve(matrices[type]);
 
 	if (!inflight[type]) {
-		inflight[type] = fetch(`data/prices-${type}.bin`)
+		inflight[type] = fetch(`/data/prices-${type}.bin`)
 			.then((response) => {
 				if (!response.ok) throw new Error(`prices-${type}.bin: ${response.status}`);
 				return response.arrayBuffer();

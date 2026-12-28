@@ -336,6 +336,14 @@ body {
 
 .steps b { color: var(--text); font-weight: 550; }
 
+/* The route between the two maps - to the street level one from the homepage,
+   and back the other way from /map/. A plain link rather than a button: it is
+   an alternative to the tool beside it, not the thing to do next. */
+.detail-link { margin: 14px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.detail-link a { color: var(--accent-bright); font-weight: 550; text-decoration: none; }
+.detail-link a:hover { text-decoration: underline; }
+.detail-link a::after { content: " \2192"; }
+
 /* ---------- Fields ---------- */
 
 .field { margin-bottom: 16px; }
@@ -790,6 +798,30 @@ select:focus-visible {
 	background: var(--map-nodata);
 	border: 1px solid var(--border);
 }
+
+/* Attribution for the basemap tiles on /map/, which the licences require
+   wherever they are shown. Top left: the zoom controls have the opposite
+   corner and the legend has the one below, and at phone width the legend and
+   this would otherwise sit on top of each other. */
+.map-credit {
+	position: absolute;
+	left: 10px;
+	top: 10px;
+	z-index: 5;
+	margin: 0;
+	padding: 4px 8px;
+	max-width: calc(100% - 60px);
+	background: color-mix(in srgb, var(--surface) 88%, transparent);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+	border: 1px solid var(--border);
+	border-radius: var(--r-sm);
+	font-size: 10.5px;
+	color: var(--text-subtle);
+}
+
+.map-credit a { color: inherit; text-decoration: underline; }
+.map-credit a:hover { color: var(--text); }
 
 .map-tooltip {
 	position: absolute;

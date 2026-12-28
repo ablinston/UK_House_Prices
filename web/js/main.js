@@ -584,7 +584,7 @@ async function start() {
 
 	// Nothing on screen waits on this, and a failure costs one link rather than
 	// the page, so it is fetched last and its rejection is swallowed.
-	fetch('data/pages.json')
+	fetch('/data/pages.json')
 		.then((response) => (response.ok ? response.json() : null))
 		.then((loaded) => {
 			areaPages = loaded;

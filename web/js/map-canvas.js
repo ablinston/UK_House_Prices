@@ -13,6 +13,11 @@
  * its download here. The absence of a basemap is deliberate: it avoids both
  * the cost and the usage restrictions that come with third-party tiles.
  *
+ * The detail map at /map/ is the exception. It asks for `basemap: true` and a
+ * higher `maxZoom`, which turns on the raster tile layer further down and lets
+ * the same choropleth be zoomed in to street level. The homepage asks for
+ * neither, so it still fetches nothing from anybody else.
+ *
  * The design that makes it fast:
  *
  *   - Coordinates are projected to Web Mercator once, at load, into a Path2D
@@ -52,6 +57,28 @@ const RAMP_STEPS = 256;
  * along that run rather than at pure mid, because at mid the cheapest areas are
  * nearly indistinguishable from the flat no-data fill. */
 const SEQ_FLOOR = 0.15;
+
+/* Esri's World Street Map, which the detail map draws beneath the polygons.
+ * It needs no key, and its path takes y before x. Tile zoom runs one ahead of
+ * this map's own: a tile is 512 px wide in the numbering MapLibre uses, which
+ * map.js set and this file kept, and these are 256.
+ *
+ * CARTO was the obvious choice and is no longer open - every tile comes back
+ * as a watermarked placeholder without an account - and OpenStreetMap's own
+ * servers serve a 'blocked' tile to anything that looks like a site rather
+ * than an editor.
+ *
+ * There is no dark build of it, so the dark theme inverts the tiles as they
+ * are drawn. That keeps the street names legible, which washing a dark layer
+ * over them would not. */
+const TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile';
+const TILE_DARK_FILTER = 'invert(1) hue-rotate(180deg) brightness(0.96)';
+const TILE_MAX_ZOOM = 19;
+const TILE_CACHE_SIZE = 240;
+
+/* Fills go translucent over a basemap so the streets underneath still read
+ * through them. */
+const BASEMAP_ALPHA = 0.55;
 
 /* Widths in CSS pixels, matching the line-width paint properties map.js sets */
 const OUTLINE_WIDTH = 0.5;
@@ -312,7 +339,7 @@ export function priceBounds(values) {
 	return hi > lo ? { lo, hi } : { lo, hi: lo + 1 };
 }
 
-export function createMap(container, { onSelect, describe, onContextLost }) {
+export function createMap(container, { onSelect, describe, onContextLost, basemap = false, maxZoom = MAX_ZOOM }) {
 	const root = typeof container === 'string' ? document.getElementById(container) : container;
 
 	const canvas = document.createElement('canvas');
@@ -335,6 +362,11 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 
 	let colours = palette(document.documentElement);
 	let ramp = buildRamp(ctx, colours);
+	let dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+	// Basemap tiles that have been asked for, keyed z/x/y and in the order they
+	// were requested. Stays empty on a map without a basemap.
+	const tiles = new Map();
 
 	let features = [];
 	let featureById = [];
@@ -417,6 +449,58 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 		});
 	}
 
+	function tileImage(z, x, y) {
+		const key = `${z}/${x}/${y}`;
+		const cached = tiles.get(key);
+		if (cached) return cached;
+
+		const image = new Image();
+		image.decoding = 'async';
+		image.addEventListener('load', invalidate);
+		image.src = `${TILE_URL}/${z}/${y}/${x}`;
+		tiles.set(key, image);
+
+		// Request order is a fair guess at what the map has moved away from,
+		// so trimming from the front drops the tiles furthest behind it
+		if (tiles.size > TILE_CACHE_SIZE) tiles.delete(tiles.keys().next().value);
+		return image;
+	}
+
+	/* The tiles the view covers, drawn in screen space. Each edge is rounded to
+	 * a whole device pixel and shared with the next tile along: a fractional
+	 * one leaves a hairline of the background showing between them, and a
+	 * display at 1.5x is where rounding to CSS pixels alone still would. */
+	function drawTiles(k) {
+		const z = clamp(Math.round(zoom) + 1, 0, TILE_MAX_ZOOM);
+		const span = WORLD / 2 ** z;
+		const count = 2 ** z;
+
+		const edge = (value) => Math.round(value * dpr) / dpr;
+		const edgeX = (x) => edge((x * span - centre.x) * k + width / 2);
+		const edgeY = (y) => edge((y * span - centre.y) * k + height / 2);
+
+		const firstX = Math.max(0, Math.floor((centre.x - width / 2 / k) / span));
+		const lastX = Math.min(count - 1, Math.floor((centre.x + width / 2 / k) / span));
+		const firstY = Math.max(0, Math.floor((centre.y - height / 2 / k) / span));
+		const lastY = Math.min(count - 1, Math.floor((centre.y + height / 2 / k) / span));
+
+		if (dark) ctx.filter = TILE_DARK_FILTER;
+
+		for (let y = firstY; y <= lastY; y++) {
+			for (let x = firstX; x <= lastX; x++) {
+				const image = tileImage(z, x, y);
+				// One still in flight, or one that failed, is left out; the
+				// frame after it lands will have it
+				if (!image.complete || !image.naturalWidth) continue;
+				const left = edgeX(x);
+				const top = edgeY(y);
+				ctx.drawImage(image, left, top, edgeX(x + 1) - left, edgeY(y + 1) - top);
+			}
+		}
+
+		ctx.filter = 'none';
+	}
+
 	function draw() {
 		measure();
 		clampCentre();
@@ -426,6 +510,8 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		ctx.fillStyle = colours.water;
 		ctx.fillRect(0, 0, width, height);
+
+		if (basemap) drawTiles(k);
 
 		if (!features.length) return;
 
@@ -447,10 +533,12 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 		// rather than to the geometry — nothing is rebuilt as the map moves.
 		ctx.setTransform(k * dpr, 0, 0, k * dpr, (width / 2 - centre.x * k) * dpr, (height / 2 - centre.y * k) * dpr);
 
+		if (basemap) ctx.globalAlpha = BASEMAP_ALPHA;
 		for (const feature of visible) {
 			ctx.fillStyle = fillStyles[feature.id] || colours.nodata;
 			ctx.fill(feature.path, 'evenodd');
 		}
+		ctx.globalAlpha = 1;
 
 		ctx.lineJoin = 'round';
 		ctx.strokeStyle = colours.line;
@@ -630,7 +718,7 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 		const usableH = Math.max(1, height - FIT_PADDING * 2);
 		const k = Math.min(usableW / (east - west), usableH / (south - north));
 
-		zoom = clamp(REF_ZOOM + Math.log2(k), MIN_ZOOM, MAX_ZOOM);
+		zoom = clamp(REF_ZOOM + Math.log2(k), MIN_ZOOM, maxZoom);
 		centre = { x: (west + east) / 2, y: (north + south) / 2 };
 	}
 
@@ -692,7 +780,7 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 	/* ---------- loading ---------- */
 
 	async function load() {
-		const response = await fetch('data/lads.geojson');
+		const response = await fetch('/data/lads.geojson');
 		if (!response.ok) throw new Error(`lads.geojson: ${response.status}`);
 		const collection = await response.json();
 
@@ -722,7 +810,7 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 	 * but must not stop the choropleth appearing. */
 	async function loadPlaces() {
 		try {
-			const response = await fetch('data/places.geojson');
+			const response = await fetch('/data/places.geojson');
 			if (!response.ok) throw new Error(`places.geojson: ${response.status}`);
 			const collection = await response.json();
 
@@ -745,9 +833,12 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 	});
 
 	// Deferred behind the boundaries: the choropleth is the thing worth
-	// showing first, and the labels are useless without it anyway.
-	if ('requestIdleCallback' in window) requestIdleCallback(() => loadPlaces(), { timeout: 2000 });
-	else setTimeout(loadPlaces, 300);
+	// showing first, and the labels are useless without it anyway. A basemap
+	// names its own towns, so there is nothing left for these to add.
+	if (!basemap) {
+		if ('requestIdleCallback' in window) requestIdleCallback(() => loadPlaces(), { timeout: 2000 });
+		else setTimeout(loadPlaces, 300);
+	}
 
 	/* ---------- animation ---------- */
 
@@ -759,7 +850,7 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 	}
 
 	function zoomAbout(target, px, py) {
-		const next = clamp(target, MIN_ZOOM, MAX_ZOOM);
+		const next = clamp(target, MIN_ZOOM, maxZoom);
 		const before = toWorld(px, py);
 		zoom = next;
 		const k = scaleAt(zoom);
@@ -772,7 +863,7 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 	function animateZoom(target, px, py) {
 		stopAnimation();
 		const from = zoom;
-		const to = clamp(target, MIN_ZOOM, MAX_ZOOM);
+		const to = clamp(target, MIN_ZOOM, maxZoom);
 		if (Math.abs(to - from) < 0.001) return;
 
 		const started = performance.now();
@@ -1119,7 +1210,8 @@ export function createMap(container, { onSelect, describe, onContextLost }) {
 		invalidate();
 	}).observe(root);
 
-	window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+	window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (event) => {
+		dark = event.matches;
 		colours = palette(document.documentElement);
 		ramp = buildRamp(ctx, colours);
 		textCache.clear();
