@@ -10,6 +10,7 @@
 
 import { loadMeta, loadType, isLoaded, price, growth, growthByArea, priceByArea, coverage } from './data.js';
 import { createMap } from './map-canvas.js';
+import { createChart } from './chart.js';
 import { sectorOf, lookup, tidy } from './postcode.js';
 
 const DEFAULT_AREA_CODE = 'K02000001';   // United Kingdom
@@ -41,6 +42,8 @@ const el = {
 	legendRamp: document.querySelector('.legend-ramp'),
 	legendMin: document.getElementById('legend-min'),
 	legendMax: document.getElementById('legend-max'),
+	chart: document.getElementById('chart'),
+	chartTitle: document.getElementById('chart-title'),
 	headline: document.getElementById('headline'),
 	headlineArea: document.getElementById('headline-area'),
 	headlineValue: document.getElementById('headline-value'),
@@ -48,9 +51,7 @@ const el = {
 	areaPageLink: document.getElementById('area-page-link'),
 	areaPageHref: document.getElementById('area-page-href'),
 	areaPageName: document.getElementById('area-page-name'),
-	postcodeForm: document.getElementById('postcode-form'),
-	postcode: document.getElementById('postcode'),
-	postcodeNote: document.getElementById('postcode-note'),
+	postcodeForms: document.querySelectorAll('form.postcode'),
 	topbarMeta: document.getElementById('topbar-meta'),
 	basisNote: document.getElementById('basis-note'),
 };
@@ -59,6 +60,7 @@ const state = { start: 0, end: 0, type: 0, real: true, area: 0, mapMode: 'change
 
 let meta = null;
 let mapView = null;
+let chart = null;
 let frame = null;
 let areaPages = null;
 
@@ -150,6 +152,27 @@ function renderHeadline() {
 		: `${basis} change · ${typeLabel(meta.types[state.type])} · ${period}`;
 }
 
+function renderChart() {
+	const length = state.end - state.start + 1;
+	const xs = meta.monthTimes.slice(state.start, state.end + 1);
+
+	const series = meta.types.map((type, i) => {
+		const column = new Array(length).fill(null);
+		if (!isLoaded(i)) return column;
+
+		for (let month = state.start; month <= state.end; month++) {
+			const value = price(i, state.area, month, state.real);
+			column[month - state.start] = Number.isFinite(value) ? value : null;
+		}
+		return column;
+	});
+
+	chart.update([xs, ...series]);
+
+	el.chartTitle.textContent =
+		`Average ${state.real ? 'real' : 'nominal'} price · ${meta.areas[state.area].n}`;
+}
+
 /* Which areas have a page of their own. Absent until the fetch lands, and
  * absent for good if it fails, in which case the link never appears. */
 function renderAreaPageLink() {
@@ -174,6 +197,7 @@ function render() {
 		renderRange();
 		renderMap();
 		renderHeadline();
+		renderChart();
 		renderAreaPageLink();
 	});
 }
@@ -185,6 +209,7 @@ function setArea(area, fromMap = false) {
 	state.area = area;
 	mapView.setSelected(area < meta.geoAreas ? area : null);
 	renderHeadline();
+	renderChart();
 	renderAreaPageLink();
 
 	// The reading is below the map on a phone, so without this a tap can look
@@ -208,39 +233,43 @@ function setArea(area, fromMap = false) {
 async function findPostcode(event) {
 	event.preventDefault();
 
-	const typed = el.postcode.value.trim();
+	const form = event.currentTarget;
+	const input = form.querySelector('input');
+	const note = form.querySelector('.postcode-note');
+
+	const typed = input.value.trim();
 	const sector = sectorOf(typed);
 
 	if (!sector) {
-		el.postcodeNote.textContent = typed ? 'That does not look like a UK postcode.' : '';
+		note.textContent = typed ? 'That does not look like a UK postcode.' : '';
 		return;
 	}
 
-	el.postcodeNote.textContent = 'Looking up…';
+	note.textContent = 'Looking up…';
 
 	let found;
 	try {
 		found = await lookup(typed);
 	} catch (error) {
-		el.postcodeNote.textContent = 'Could not load the postcode data. Please try again.';
+		note.textContent = 'Could not load the postcode data. Please try again.';
 		return;
 	}
 
 	const area = found ? meta.areas.findIndex((entry) => entry.c === found.code) : -1;
 
 	if (area < 0) {
-		el.postcodeNote.textContent = found
+		note.textContent = found
 			? 'There are no figures for that area.'
 			: 'No match for that postcode.';
 		return;
 	}
 
-	// Unlike the homepage, this knows where the postcode is rather than only
-	// which area it is in, so the map travels to the point itself.
+	// Here the point itself is known, not just the area it falls in, so the
+	// map goes to the postcode rather than to the middle of a district.
 	mapView.flyTo(found.lat, found.lon, POSTCODE_ZOOM);
 
 	setArea(area, true);
-	el.postcodeNote.textContent = `${tidy(typed)} is in ${meta.areas[area].n}`;
+	note.textContent = `${tidy(typed)} is in ${meta.areas[area].n}`;
 }
 
 function describeArea(area) {
@@ -260,7 +289,7 @@ function applyMapMode() {
 }
 
 function wireControls() {
-	el.postcodeForm.addEventListener('submit', findPostcode);
+	for (const form of el.postcodeForms) form.addEventListener('submit', findPostcode);
 
 	el.startSlider.addEventListener('input', () => {
 		state.start = Math.min(Number(el.startSlider.value), state.end - 1);
@@ -374,8 +403,8 @@ async function start() {
 		},
 	});
 
-	// Only the selected housing type is fetched. Nothing on this page reads the
-	// others, and changing the control fetches the one it needs.
+	// The selected housing type first, so the map is usable as early as
+	// possible; the rest follow once the page has settled.
 	const pricesReady = loadType(state.type);
 	pricesReady.catch(() => {});
 
@@ -383,6 +412,8 @@ async function start() {
 
 	meta = await loadMeta();
 	populateControls();
+
+	chart = createChart(el.chart, meta.types);
 
 	await pricesReady;
 
@@ -394,6 +425,18 @@ async function start() {
 
 	wireControls();
 	render();
+
+	// The other housing types are only wanted by the chart, so they come in
+	// behind the first paint rather than holding the map up for 1.1 MB.
+	const loadRemaining = () => {
+		meta.types.forEach((_, i) => {
+			if (i === state.type) return;
+			loadType(i).then(() => render()).catch((error) => console.error(error));
+		});
+	};
+
+	if ('requestIdleCallback' in window) requestIdleCallback(loadRemaining, { timeout: 2500 });
+	else setTimeout(loadRemaining, 500);
 
 	// Last, and its rejection swallowed: a failure here costs the link through
 	// to the area's own page rather than the map.

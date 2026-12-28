@@ -101,12 +101,12 @@
     <!-- The quickest way in for someone who knows their postcode and not their
          council. The lookup it needs is fetched the first time it is used, so
          a visitor who ignores the box pays nothing for it. -->
-    <form class="field postcode" id="postcode-form" novalidate>
+    <form class="field postcode" novalidate>
       <label for="postcode">Your postcode</label>
       <div class="postcode-row">
         <input type="text" id="postcode" name="postcode" placeholder="e.g. SW1A 1AA"
                autocomplete="postal-code" autocapitalize="characters" spellcheck="false"
-               maxlength="9" enterkeyhint="search">
+               maxlength="9" enterkeyhint="search" aria-describedby="postcode-note">
         <button type="submit">Find</button>
       </div>
       <p class="postcode-note" id="postcode-note" role="status"></p>
@@ -159,13 +159,6 @@
         range. Both follow the housing type and price basis above.
       </p>
     </div>
-
-    <!-- The map here is the generalised one, which is what makes it quick. The
-         street level version is a page of its own because it is not. -->
-    <p class="detail-link">
-      Want the streets as well? There is a slower
-      <a href="/map/">full detail map</a>
-    </p>
   </section>
 
   <section class="panel map-panel" aria-labelledby="map-heading">
@@ -190,6 +183,11 @@
       </div>
       <div class="legend-nodata"><span class="legend-swatch" aria-hidden="true"></span> No data</div>
     </div>
+
+    <!-- On the map rather than in the panel beside it: this is the map that
+         cannot show you a street, so the offer belongs where that is felt.
+         The word it loses on a narrow screen is the one it can spare. -->
+    <a class="map-link" href="/map/">Full <span class="map-link-word">detail </span>map</a>
   </section>
 
   <section class="panel area-panel" id="area-panel" aria-labelledby="area-heading">
@@ -199,6 +197,20 @@
         <select id="area-select" aria-label="Choose an area"></select>
       </div>
     </div>
+
+    <!-- The same box as the one in the panel above, here because this is where
+         somebody reading the figures is sitting when they think to look their
+         own area up, and the dropdown next to it is 400 names long. -->
+    <form class="field postcode" novalidate>
+      <label for="postcode-area">Find an area by postcode</label>
+      <div class="postcode-row">
+        <input type="text" id="postcode-area" name="postcode" placeholder="e.g. SW1A 1AA"
+               autocomplete="postal-code" autocapitalize="characters" spellcheck="false"
+               maxlength="9" enterkeyhint="search" aria-describedby="postcode-area-note">
+        <button type="submit">Find</button>
+      </div>
+      <p class="postcode-note" id="postcode-area-note" role="status"></p>
+    </form>
 
     <div class="headline" id="headline">
       <div class="headline-area" id="headline-area">—</div>

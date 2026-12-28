@@ -800,6 +800,39 @@ select:focus-visible {
 	.map-gesture-hint { transition: none; }
 }
 
+/* The way through to the street level map, sat on the map it is an answer to.
+   Bottom right, which is the one corner the zoom controls, the prompt and the
+   legend all leave alone. */
+.map-link {
+	position: absolute;
+	right: 14px;
+	bottom: 14px;
+	z-index: 5;
+	padding: 7px 13px;
+	background: color-mix(in srgb, var(--surface) 92%, transparent);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	box-shadow: var(--shadow-md);
+	color: var(--accent-bright);
+	font-size: 12.5px;
+	font-weight: 600;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.map-link::after { content: " \2192"; }
+.map-link:hover { color: var(--text); border-color: var(--border-strong); }
+.map-link:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+/* The legend has the other end of the same line, so on a phone this gives up
+   the word it can most afford to lose. The ramp gives up a few pixels too -
+   see below, where it is narrow enough for the rule to land. */
+@media (max-width: 560px) {
+	.map-link-word { display: none; }
+}
+
 .legend {
 	position: absolute;
 	left: 14px;
@@ -846,6 +879,13 @@ select:focus-visible {
 }
 
 .legend-label { font-weight: 500; color: var(--text); }
+
+/* Room for the link in the opposite corner: at about 390px wide the two would
+   otherwise meet. Has to sit after the rule above rather than with the rest of
+   the phone overrides, which come earlier in the file and so lose to it. */
+@media (max-width: 560px) {
+	.legend-ramp { width: 96px; }
+}
 
 .legend-nodata { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-subtle); }
 

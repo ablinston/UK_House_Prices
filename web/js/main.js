@@ -14,6 +14,12 @@ const DEFAULT_START = '2005-01';
 const THUMB = 16;                        // matches the slider thumb in style.css
 const CTA_SEEN_KEY = 'ukhp.map-cta-seen';
 
+/* Where a postcode leaves the map: close enough that the area it picked fills
+ * a good part of it, far enough out to still show which neighbours it sits
+ * between. This map has no basemap, so there is nothing to be gained by going
+ * further in than the shape of the district itself. */
+const POSTCODE_ZOOM = 9;
+
 const el = {
 	startSlider: document.getElementById('start-month'),
 	endSlider: document.getElementById('end-month'),
@@ -45,9 +51,7 @@ const el = {
 	areaPageLink: document.getElementById('area-page-link'),
 	areaPageHref: document.getElementById('area-page-href'),
 	areaPageName: document.getElementById('area-page-name'),
-	postcodeForm: document.getElementById('postcode-form'),
-	postcode: document.getElementById('postcode'),
-	postcodeNote: document.getElementById('postcode-note'),
+	postcodeForms: document.querySelectorAll('form.postcode'),
 	topbarMeta: document.getElementById('topbar-meta'),
 	basisNote: document.getElementById('basis-note'),
 };
@@ -359,35 +363,43 @@ function setArea(area, fromMap = false) {
 async function findPostcode(event) {
 	event.preventDefault();
 
-	const typed = el.postcode.value.trim();
+	// Whichever of the two boxes was used: the one by the controls and the one
+	// by the chart are the same control, and each keeps its own readout.
+	const form = event.currentTarget;
+	const input = form.querySelector('input');
+	const note = form.querySelector('.postcode-note');
+
+	const typed = input.value.trim();
 	const sector = sectorOf(typed);
 
 	if (!sector) {
-		el.postcodeNote.textContent = typed ? 'That does not look like a UK postcode.' : '';
+		note.textContent = typed ? 'That does not look like a UK postcode.' : '';
 		return;
 	}
 
-	el.postcodeNote.textContent = 'Looking up…';
+	note.textContent = 'Looking up…';
 
 	let found;
 	try {
 		found = await lookup(typed);
 	} catch (error) {
-		el.postcodeNote.textContent = 'Could not load the postcode data. Please try again.';
+		note.textContent = 'Could not load the postcode data. Please try again.';
 		return;
 	}
 
 	const area = found ? meta.areas.findIndex((entry) => entry.c === found.code) : -1;
 
 	if (area < 0) {
-		el.postcodeNote.textContent = found
+		note.textContent = found
 			? 'There are no figures for that area.'
 			: 'No match for that postcode.';
 		return;
 	}
 
 	setArea(area, true);
-	el.postcodeNote.textContent = `${tidy(typed)} is in ${meta.areas[area].n}`;
+	// Selected is not much use if it is somewhere off the edge of the view
+	mapView.flyTo(found.lat, found.lon, POSTCODE_ZOOM);
+	note.textContent = `${tidy(typed)} is in ${meta.areas[area].n}`;
 }
 
 function describeArea(area) {
@@ -410,7 +422,7 @@ function applyMapMode() {
 }
 
 function wireControls() {
-	el.postcodeForm.addEventListener('submit', findPostcode);
+	for (const form of el.postcodeForms) form.addEventListener('submit', findPostcode);
 
 	el.dataToggle.hidden = false;
 	el.dataToggle.addEventListener('click', toggleDataTable);

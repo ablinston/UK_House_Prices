@@ -1109,7 +1109,7 @@ def test_the_detail_map_and_its_script_agree_on_every_id(detail_map):
     # The rest are addressed by the markup instead - a label, an aria
     # reference, or a link to the fragment
     referenced = wanted.union(
-        re.findall(r'(?:for|aria-labelledby|aria-controls)="([^"]+)"', detail_map),
+        re.findall(r'(?:for|aria-labelledby|aria-controls|aria-describedby)="([^"]+)"', detail_map),
         re.findall(r'href="#([^"]+)"', detail_map))
     assert not present - referenced, f'ids nothing refers to: {sorted(present - referenced)}'
 

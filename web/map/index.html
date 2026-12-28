@@ -34,7 +34,9 @@
 <link rel="modulepreload" href="/js/data.js">
 <link rel="modulepreload" href="/js/map-canvas.js">
 <link rel="modulepreload" href="/js/postcode.js">
+<link rel="modulepreload" href="/js/chart.js">
 
+<link rel="stylesheet" href="/vendor/uPlot.min.css">
 <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -80,12 +82,12 @@
     <!-- Here the lookup is worth more than on the homepage: it knows where the
          postcode is, not just which area it is in, so the map can travel to
          it rather than simply colouring one district. -->
-    <form class="field postcode" id="postcode-form" novalidate>
+    <form class="field postcode" novalidate>
       <label for="postcode">Your postcode</label>
       <div class="postcode-row">
         <input type="text" id="postcode" name="postcode" placeholder="e.g. SW1A 1AA"
                autocomplete="postal-code" autocapitalize="characters" spellcheck="false"
-               maxlength="9" enterkeyhint="search">
+               maxlength="9" enterkeyhint="search" aria-describedby="postcode-note">
         <button type="submit">Find</button>
       </div>
       <p class="postcode-note" id="postcode-note" role="status"></p>
@@ -178,6 +180,11 @@
       <div class="headline-label" id="headline-label">—</div>
     </div>
 
+    <div class="chart-block">
+      <h3 id="chart-title" class="chart-title">—</h3>
+      <div id="chart"></div>
+    </div>
+
     <p class="area-page-link" id="area-page-link" hidden>
       <a id="area-page-href" href="/house-prices/">See the full history for <span id="area-page-name"></span></a>
     </p>
@@ -230,6 +237,10 @@
   </div>
 </footer>
 
+<!-- defer, so the parser is never held up: deferred classic scripts and
+     module scripts both run after parsing, in document order, so uPlot is
+     defined before full-map.js runs. -->
+<script src="/vendor/uPlot.iife.min.js" defer></script>
 <script type="module" src="/js/full-map.js"></script>
 
 </body>
