@@ -41,9 +41,22 @@ export function createChart(container, types, { zoom = false, fill = false } = {
 	let lastData = null;
 
 	function size() {
+		// uPlot puts its key inside the container, under the canvas, and sizes
+		// only the canvas. Taking the full height of a container with a height
+		// of its own therefore pushes the key out of the bottom of it.
+		const legend = container.querySelector('.u-legend');
+		// Margins and all: the key has a top margin of its own, and leaving it
+		// out is six pixels of the plot hanging over the edge.
+		const used = legend
+			? legend.offsetHeight
+				+ parseFloat(getComputedStyle(legend).marginTop || 0)
+				+ parseFloat(getComputedStyle(legend).marginBottom || 0)
+			: 0;
+		const spare = fill ? container.clientHeight - used : 0;
+
 		return {
 			width: Math.max(container.clientWidth, 240),
-			height: fill ? Math.max(container.clientHeight, 240) : 250,
+			height: fill ? Math.max(spare, 240) : 250,
 		};
 	}
 
@@ -92,6 +105,9 @@ export function createChart(container, types, { zoom = false, fill = false } = {
 	function build(data) {
 		if (plot) plot.destroy();
 		plot = new uPlot(buildOptions(), data, container);
+
+		// There was no key to measure until it had been built once
+		if (fill) plot.setSize(size());
 	}
 
 	const observer = new ResizeObserver(() => {

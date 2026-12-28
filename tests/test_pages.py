@@ -43,7 +43,7 @@ PRICE_TOLERANCE = 1.0
 # slug. The checks that are about an area's own page run on 'area_pages'; the
 # ones about any page at all - a title, a canonical, the licence - run on
 # 'pages' and take the rankings in with everything else.
-RANKINGS = {'cheapest', 'most-expensive', 'rising-fastest', 'falling-most'}
+RANKINGS = {'cheapest', 'most-expensive', 'rising-fastest', 'falling-most', 'furthest-below-peak'}
 RANK_WINDOW = 60          # months, as in step 08
 MAPS = PAGES / 'maps'
 
@@ -723,10 +723,12 @@ def test_the_ranking_tops_are_the_extremes_in_the_data(ranking_pages, meta, pric
         return row.group(1), row.group(2)
 
     names = [a['n'] for a in meta['areas'][:lads]]
+    below = _below_peak(real)
     expected = {'cheapest': names[int(np.nanargmin(latest))],
                 'most-expensive': names[int(np.nanargmax(latest))],
                 'rising-fastest': names[int(np.nanargmax(five))],
-                'falling-most': names[int(np.nanargmin(five))]}
+                'falling-most': names[int(np.nanargmin(five))],
+                'furthest-below-peak': names[int(np.nanargmin(below))]}
 
     wrong = []
     for slug, html in ranking_pages.items():
@@ -826,6 +828,20 @@ def _rank_tables(html, t):
     return out
 
 
+def _below_peak(real):
+    """How far each area is below its own highest month, in per cent.
+
+    The fifth ranking is the only one measured against a month that differs
+    from area to area, so there is no single window to recompute it over -
+    each row's own maximum is the thing being checked.
+    """
+    valid = np.isfinite(real)
+    peaks = np.where(valid.any(axis = 1),
+                     np.nanmax(np.where(valid, real, -np.inf), axis = 1),
+                     np.nan)
+    return (real[:, -1] / peaks - 1) * 100
+
+
 def test_every_ranking_figure_agrees_with_the_data(ranking_pages, meta, prices):
     """The whole table, recomputed - not just who is first.
 
@@ -839,10 +855,13 @@ def test_every_ranking_figure_agrees_with_the_data(ranking_pages, meta, prices):
     for slug, html in ranking_pages.items():
         for t in range(len(meta['types'])):
             nominal, real = _series(meta, prices, t)
-            columns = ([nominal[:, -1], _pct_change(real, 60), _pct_change(real, 120)]
-                       if slug in ('cheapest', 'most-expensive') else
-                       [_pct_change(real, 60), _pct_change(nominal, 60),
-                        _pct_change(real, 12), _pct_change(real, 120)])
+            if slug in ('cheapest', 'most-expensive'):
+                columns = [nominal[:, -1], _pct_change(real, 60), _pct_change(real, 120)]
+            elif slug == 'furthest-below-peak':
+                columns = [_below_peak(real), nominal[:, -1]]
+            else:
+                columns = [_pct_change(real, 60), _pct_change(nominal, 60),
+                           _pct_change(real, 12), _pct_change(real, 120)]
             for heading, rows in _rank_tables(html, t):
                 for rank, code, values in rows:
                     area = codes[code]
@@ -851,7 +870,9 @@ def test_every_ranking_figure_agrees_with_the_data(ranking_pages, meta, prices):
                         if not np.isfinite(expected) and not np.isfinite(shown):
                             continue
                         checked += 1
-                        tolerance = PRICE_TOLERANCE if (k == 0 and slug in ('cheapest', 'most-expensive')) else PCT_TOLERANCE
+                        money_column = ((k == 0 and slug in ('cheapest', 'most-expensive'))
+                                        or (k == 1 and slug == 'furthest-below-peak'))
+                        tolerance = PRICE_TOLERANCE if money_column else PCT_TOLERANCE
                         if not np.isfinite(expected) or abs(shown - expected) > tolerance:
                             wrong.append((slug, t, heading, code, k, shown, round(float(expected), 2)))
     assert checked > 1000, f'only {checked} ranking figures could be matched to the data'
@@ -955,7 +976,8 @@ def test_the_map_legend_ends_are_the_ramp_bounds(ranking_pages, meta, prices):
                 expected = (finite[trim], finite[-1 - trim])
                 tolerance = PRICE_TOLERANCE
             else:
-                five = _pct_change(real, 60)
+                five = (_below_peak(real) if slug == 'furthest-below-peak'
+                        else _pct_change(real, 60))
                 magnitudes = np.sort(np.abs(five[np.isfinite(five)]))[::-1]
                 bound = max(magnitudes[min(9, len(magnitudes) - 1)], 0.1)
                 expected = (-bound, bound)
@@ -995,7 +1017,8 @@ def test_the_map_colours_agree_with_the_values(ranking_pages, meta, prices):
                 lo, hi = finite[trim], finite[-1 - trim]
                 normalised = SEQ_FLOOR + (1 - SEQ_FLOOR) * np.clip((values - lo) / (hi - lo), 0, 1)
             else:
-                values = _pct_change(real, 60)
+                values = (_below_peak(real) if slug == 'furthest-below-peak'
+                          else _pct_change(real, 60))
                 magnitudes = np.sort(np.abs(values[np.isfinite(values)]))[::-1]
                 bound = max(magnitudes[min(9, len(magnitudes) - 1)], 0.1)
                 normalised = np.clip(values / bound, -1, 1)
